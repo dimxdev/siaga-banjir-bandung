@@ -10,11 +10,11 @@ Capstone Project **Kelompok Dataforge**, DATASCAPE Academy 2026.
 3. Model **Random Forest** memberi skor risiko, lalu skor diubah menjadi status Aman / Waspada / Siaga.
 4. Hasilnya ditampilkan sebagai status per wilayah, peta 3D Jawa Barat, dan kartu status yang bisa dibagikan ke WhatsApp.
 
-- Situs 3D interaktif: https://dimxdev.github.io/siaga-banjir-bandung/
+- Situs 3D interaktif: https://siaga-banjir-bandung.pages.dev/ (cadangan: https://dimxdev.github.io/siaga-banjir-bandung/)
 - Aplikasi Streamlit: https://siaga-banjir-bandung.streamlit.app
 
 ## Situs 3D (folder `web/`)
-Situs statis React + TypeScript + Tailwind CSS + React Three Fiber, diterbitkan ke GitHub Pages.
+Situs statis React + TypeScript + Tailwind CSS + React Three Fiber, diterbitkan ke Cloudflare Pages (cabang `situs-cloudflare`, diisi GitHub Actions) dan GitHub Pages.
 
 - **Maket 3D Jawa Barat layar penuh** dari data elevasi asli: seluruh provinsi beresolusi ±650 m dengan Cekungan Bandung ±290 m di tengahnya, diwarnai status risiko besok. Kamera turun dari atas Jawa Barat ke wilayah pilihan, dan wilayah itu terangkat dari peta.
 - **Hujan dan sungai yang hidup**: kerapatan butiran hujan mengikuti prakiraan hujan besok tiap kabupaten/kota; Citarum, Cimanuk, Citanduy, Ciliwung, dan Cisadane mengalir searah arus aslinya ke laut (data OpenStreetMap); empat waduk besar ikut ditampilkan. Animasi berhenti saat maket tidak terlihat atau bila perangkat meminta gerak dikurangi.

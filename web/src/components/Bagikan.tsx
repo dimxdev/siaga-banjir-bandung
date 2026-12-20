@@ -3,7 +3,7 @@ import { angka, tanggalPanjang } from '../lib/format'
 import { buatKartu } from '../lib/kartu'
 import type { Prediksi, WilayahAktif } from '../lib/types'
 
-export const URL_SITUS = 'https://dimxdev.github.io/siaga-banjir-bandung/'
+export const URL_SITUS = 'https://siaga-banjir-bandung.pages.dev/'
 
 function unduh(blob: Blob, nama: string) {
   const url = URL.createObjectURL(blob)
