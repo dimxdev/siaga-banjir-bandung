@@ -5,6 +5,7 @@ Menjalankan secara lokal:  streamlit run app.py
 """
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 import altair as alt
 import joblib
@@ -14,8 +15,11 @@ import pydeck as pdk
 import requests
 import streamlit as st
 
+from kartu_bagikan import buat_kartu
+
 ROOT = Path(__file__).parent
 WIB = timezone(timedelta(hours=7))
+APP_URL = "https://siaga-banjir-bandung.streamlit.app"
 
 KABKOTA = {
     "Kabupaten Bogor": (-6.48, 106.83), "Kabupaten Sukabumi": (-7.00, 106.70),
@@ -97,6 +101,7 @@ h1, h2, h3 {letter-spacing: -0.02em;}
            border-bottom:1px solid #EAF1F3; font-size:0.9rem;}
 .rank-row:last-child {border-bottom:none;}
 .rank-score {font-variant-numeric: tabular-nums; color:#4A6272; font-size:0.85rem;}
+.share-title {font-size:0.9rem; font-weight:700; margin:20px 0 8px;}
 .note {font-size:0.8rem; color:#4A6272; line-height:1.55; margin-top:6px;}
 .footer {margin-top:48px; padding-top:18px; border-top:1px solid #DDE8EC; font-size:0.8rem;
          color:#4A6272; line-height:1.6;}
@@ -303,6 +308,28 @@ with tab_prakiraan:
             hari = hari.set_index("kabupaten_kota")
             r = hari.loc[pilih]
             panel_status(r.status, r.prob, f"Status {pilih}", THR_W, THR_S)
+
+            # --- bagikan
+            st_ = STATUS[r.status]
+            png = buat_kartu(
+                wilayah=pilih, tanggal=tanggal_id(besok), status=r.status, prob=float(r.prob),
+                faktor=[("Hujan hari ini", f"{r.precipitation_sum:.0f} mm"),
+                        ("Hujan 3 hari", f"{r.hujan_3hari:.0f} mm"),
+                        ("Hujan beruntun", f"{int(r.hari_hujan_beruntun)} hari")],
+                saran=st_["saran"], warna=st_["hex"], warna_soft=st_["soft"],
+                warna_skala=(STATUS["Aman"]["hex"], STATUS["Waspada"]["hex"], STATUS["Siaga"]["hex"]),
+                thr_w=THR_W, thr_s=THR_S, url=APP_URL)
+            pesan = (f"Prakiraan risiko banjir {pilih} untuk {tanggal_id(besok)}: *{r.status.upper()}* "
+                     f"({st_['judul'].lower()}).\n{st_['saran']}\n\nCek wilayahmu: {APP_URL}")
+            html('<div class="share-title">Bagikan ke keluarga dan tetangga</div>')
+            b1, b2 = st.columns(2, gap="small")
+            with b1:
+                st.download_button("Unduh kartu status", png, file_name=f"siaga-banjir-{pilih.lower().replace(' ', '-')}.png",
+                                   mime="image/png", width="stretch")
+            with b2:
+                st.link_button("Kirim lewat WhatsApp", f"https://wa.me/?text={quote(pesan)}", width="stretch")
+            with st.expander("Lihat kartu yang akan dibagikan"):
+                st.image(png, width=360)
         with kanan:
             html('<div style="height:6px"></div>')
             kotak_faktor([
@@ -341,21 +368,25 @@ with tab_prakiraan:
             m = hari.reset_index()
             m["lat"] = m.kabupaten_kota.map(lambda n: KABKOTA[n][0])
             m["lon"] = m.kabupaten_kota.map(lambda n: KABKOTA[n][1])
-            m["warna"] = m.status.map(lambda s: STATUS[s]["rgb"] + [215])
-            m["radius"] = 4500 + m.prob * 14000
+            m["warna"] = m.status.map(lambda s: STATUS[s]["rgb"] + [230])
+            m["tinggi"] = m.prob * 85000
             m["skor"] = m.prob.map("{:.2f}".format)
             m["hujan"] = m.precipitation_sum.map("{:.1f}".format)
-            layer = pdk.Layer("ScatterplotLayer", data=m, get_position="[lon, lat]", get_fill_color="warna",
-                              get_radius="radius", pickable=True, stroked=True, get_line_color=[255, 255, 255],
-                              line_width_min_pixels=2, radius_min_pixels=7)
+            tiang = pdk.Layer("ColumnLayer", data=m, get_position="[lon, lat]", get_elevation="tinggi",
+                              elevation_scale=1, radius=4200, disk_resolution=24, extruded=True,
+                              get_fill_color="warna", pickable=True, auto_highlight=True,
+                              highlight_color=[11, 31, 51, 90])
+            alas = pdk.Layer("ScatterplotLayer", data=m, get_position="[lon, lat]", get_radius=6500,
+                             get_fill_color=[11, 31, 51, 18], stroked=False)
             st.pydeck_chart(pdk.Deck(
-                layers=[layer], map_style=pdk.map_styles.CARTO_LIGHT,
-                initial_view_state=pdk.ViewState(latitude=-6.85, longitude=107.62, zoom=7.4),
+                layers=[alas, tiang], map_style=pdk.map_styles.CARTO_LIGHT,
+                initial_view_state=pdk.ViewState(latitude=-7.25, longitude=107.62, zoom=7.25, pitch=50, bearing=-12),
                 tooltip={"html": "<b>{kabupaten_kota}</b><br/>{status} · skor {skor}<br/>Hujan hari ini {hujan} mm",
                          "style": {"backgroundColor": "#0B1F33", "color": "white", "fontSize": "12px",
                                    "fontFamily": "Plus Jakarta Sans, sans-serif", "borderRadius": "8px"}}),
-                height=440)
-            html('<div class="note">Ukuran lingkaran mengikuti skor risiko. Arahkan kursor ke lingkaran untuk detail.</div>')
+                height=460)
+            html('<div class="note">Tinggi tiang mengikuti skor risiko, warnanya mengikuti status. '
+                 'Seret untuk menggeser, klik kanan lalu seret untuk memutar peta, dan arahkan kursor ke tiang untuk detail.</div>')
         with daftar_col:
             html('<div style="font-weight:700; margin-bottom:6px">10 wilayah dengan skor tertinggi</div>')
             baris = ""

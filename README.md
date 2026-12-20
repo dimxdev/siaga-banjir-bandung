@@ -7,7 +7,10 @@ Capstone Project **Kelompok Dataforge**, DATASCAPE Academy 2026.
 ## Cara kerja
 1. Mengambil cuaca harian terbaru (hujan, lama hujan, suhu, kelembapan udara, kelembapan tanah) dari Open-Meteo.
 2. Menghitung fitur: akumulasi hujan 3/7/14 hari, hari hujan beruntun, perubahan kelembapan tanah, musim, kerawanan historis wilayah, dan laporan banjir terkini.
-3. Model **Random Forest** memberi skor risiko, lalu skor diubah menjadi status 🟢 Aman / 🟡 Waspada / 🔴 Siaga.
+3. Model **Random Forest** memberi skor risiko, lalu skor diubah menjadi status Aman / Waspada / Siaga.
+4. Hasilnya ditampilkan sebagai status per wilayah, peta 3D Jawa Barat, dan kartu status yang bisa dibagikan ke WhatsApp.
+
+Aplikasi: https://siaga-banjir-bandung.streamlit.app
 
 ## Hasil uji (data 2025 yang tidak pernah dilihat model)
 | Model | Recall | F1 | PR-AUC |
@@ -24,6 +27,9 @@ Capstone Project **Kelompok Dataforge**, DATASCAPE Academy 2026.
 ## Struktur
 ```
 app.py                       aplikasi Streamlit
+kartu_bagikan.py             pembuat kartu status (PNG) untuk dibagikan ke WhatsApp
+assets/fonts/                font Plus Jakarta Sans (SIL Open Font License)
+poster/                      poster pameran + skrip pembuatnya
 models/                      model Random Forest + preprocessor (encoder, scaler)
 notebooks/01_...ipynb        Day 1: eksplorasi awal
 notebooks/02_...ipynb        Day 2: EDA, cleaning, encoding/scaling, feature engineering
