@@ -1,8 +1,8 @@
 # Prompt Log: Siaga Banjir Bandung Raya
 
-**Kelompok Dataforge**, DATASCAPE Academy 2026
-**AI yang dipakai:** Claude (Anthropic), lewat Claude Code di aplikasi desktop Claude
-**Periode:** 7–20 Desember 2026
+- **Kelompok:** Dataforge, DATASCAPE Academy 2026
+- **AI yang dipakai:** Claude (Anthropic), lewat Claude Code di aplikasi desktop Claude
+- **Periode:** 7–20 Desember 2026
 
 Catatan ini merangkum prompt yang kami berikan ke AI, apa yang dihasilkan, dan keputusan yang kami ambil sendiri. Data pribadi anggota (nomor HP, NIM) sengaja dihapus dari log ini.
 
@@ -44,7 +44,9 @@ Catatan ini merangkum prompt yang kami berikan ke AI, apa yang dihasilkan, dan k
 
 | # | Prompt | Hasil dari AI | Keputusan tim |
 |---|---|---|---|
-| 16 | "tolong kamu selesaikan semua lah tugasnya" | Web app Streamlit (`app.py`): peta risiko 27 kab/kota dari prakiraan cuaca langsung, detail wilayah, simulasi input manual, halaman penjelasan model & keterbatasan; README; prompt log ini; poster pameran | Dicek dan diuji tim |
+| 16 | "tolong kamu selesaikan semua lah tugasnya" | Web app Streamlit (`app.py`): status risiko besok tiap wilayah dari prakiraan cuaca langsung, peta 27 kab/kota, simulasi input manual, halaman metodologi & keterbatasan; README; prompt log ini | Dicek dan diuji tim |
+| 17 | "ui nya bisa gak bikin lebih mewah & modern, jangan keliatan AI slop, jangan banyak emoji … temanya jangan coklat, warna-warna cerah & keliatan fresh" | Desain ulang: tema terang teal segar, font Plus Jakarta Sans, emoji dihapus, warna hanya untuk status risiko, skala skor Aman–Waspada–Siaga | Arah visual ditentukan tim |
+| 18 | (lanjutan permintaan #16) | Poster A3 untuk pameran: masalah, cara kerja, hasil uji, tangkapan layar aplikasi, QR code | Dicek tim sebelum dikumpulkan |
 
 ---
 
