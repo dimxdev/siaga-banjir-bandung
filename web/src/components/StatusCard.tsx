@@ -11,6 +11,8 @@ type Props = {
   judul: string
   saran?: string
   catatan?: ReactNode
+  /** versi lebih padat untuk dipasang di atas maket 3D */
+  ringkas?: boolean
 }
 
 export function SkalaSkor({ prob, ambang }: { prob: number; ambang: Ambang }) {
@@ -47,15 +49,18 @@ export function SkalaSkor({ prob, ambang }: { prob: number; ambang: Ambang }) {
   )
 }
 
-export function StatusCard({ status, prob, ambang, label, judul, saran, catatan }: Props) {
+export function StatusCard({ status, prob, ambang, label, judul, saran, catatan, ringkas = false }: Props) {
   const w = WARNA[status]
   return (
-    <div className="rounded-[28px] border p-6 sm:p-7" style={{ background: w.lembut, borderColor: `${w.isi}59` }}>
+    <div
+      className={`rounded-[28px] border ${ringkas ? 'p-5 sm:p-6' : 'p-6 sm:p-7'}`}
+      style={{ background: w.lembut, borderColor: `${w.isi}59` }}
+    >
       <div className="text-[13px] font-semibold" style={{ color: w.tinta }}>
         {label}
       </div>
       <div
-        className="mt-1.5 text-[54px] font-extrabold leading-none tracking-[-0.045em] sm:text-[64px]"
+        className={`mt-1.5 font-extrabold leading-none tracking-[-0.045em] ${ringkas ? 'text-[46px] sm:text-[52px]' : 'text-[54px] sm:text-[64px]'}`}
         style={{ color: w.tinta }}
         aria-live="polite"
       >
@@ -63,7 +68,7 @@ export function StatusCard({ status, prob, ambang, label, judul, saran, catatan 
       </div>
       <div className="mt-2 text-[17px] font-semibold text-ink">{judul}</div>
       <SkalaSkor prob={prob} ambang={ambang} />
-      {saran && <p className="mt-5 text-[15px] leading-relaxed text-ink-2">{saran}</p>}
+      {saran && <p className={`${ringkas ? 'mt-4 text-[14px]' : 'mt-5 text-[15px]'} leading-relaxed text-ink-2`}>{saran}</p>}
       {catatan}
     </div>
   )

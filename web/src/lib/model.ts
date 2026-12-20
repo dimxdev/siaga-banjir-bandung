@@ -6,6 +6,7 @@
  * (web/test/model.test.ts) memastikan skornya identik dengan scikit-learn.
  */
 import type { Ambang } from './types'
+import { bukaGzip } from './gzip'
 
 export type Meta = {
   fitur: string[]
@@ -175,10 +176,10 @@ async function ambilBiner(base: string): Promise<{ buf: ArrayBuffer; ukuran: num
   if (typeof DecompressionStream !== 'undefined') {
     try {
       const r = await fetch(`${base}model/rf.bin.gz`)
-      if (r.ok && r.body) {
-        const ukuran = Number(r.headers.get('content-length')) || 0
-        const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-        return { buf, ukuran }
+      if (r.ok) {
+        const mentah = await r.arrayBuffer()
+        const ukuran = Number(r.headers.get('content-length')) || mentah.byteLength
+        return { buf: await bukaGzip(mentah), ukuran }
       }
     } catch {
       /* lanjut ke berkas tanpa kompresi */

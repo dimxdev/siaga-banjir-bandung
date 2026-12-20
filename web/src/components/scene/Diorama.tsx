@@ -1,36 +1,27 @@
 /**
- * Diorama 3D Cekungan Bandung dari data elevasi asli (SRTM lewat AWS Terrain Tiles).
- * Warna tiap wilayah mengikuti status risiko besok; Sungai Citarum dan anak sungainya dari OpenStreetMap.
+ * Maket 3D Jawa Barat dari data elevasi asli: relief seluruh provinsi (±650 m) dengan Cekungan Bandung
+ * beresolusi tinggi (±290 m) di tengahnya. Warna tiap kabupaten/kota mengikuti status risiko besok,
+ * wilayah terpilih terangkat dari peta, hujan turun sesuai prakiraan besok, dan Citarum mengalir ke laut.
  */
-import { ContactShadows, Html, Line, OrbitControls } from '@react-three/drei'
+import { Html, Line, OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
-import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
+import type { Line2, LineMaterial, OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { namaPendek, skor } from '../../lib/format'
 import { WARNA } from '../../lib/status'
-import type { WilayahAktif } from '../../lib/types'
-import { TINGGI_DILEBIHKAN } from './konstanta'
+import type { Status, WilayahAktif } from '../../lib/types'
+import { bahanDinding, bahanMedan, teksturIndeks, teksturPalet, warnaMentah, WARNA_KABUT } from './bahan'
+import { Hujan } from './Hujan'
+import { jarakPas, Kamera, type Kondisi, type Pandang, type Ruang } from './Kamera'
+import { bangunKeping, bangunMedan, dalamMedan, tembakMedan, wilayahDiTitik, type Medan } from './medan'
+import { buatProyeksi, dalamKotak, EXAG, LAUT, muatPeta, rapatkan, WADUK, type Peta } from './peta'
 
-type LonLat = [number, number]
-export type ReliefInfo = {
-  w: number
-  h: number
-  bbox: [number, number, number, number]
-  kmLon: number
-  kmLat: number
-  elev: { min: number; max: number }
-  wilayah: string[]
-  label: Record<string, LonLat>
-  batas: Record<string, LonLat[][]>
-  sungai: { nama: string; utama: boolean; titik: LonLat[] }[]
-  waduk: { nama: string; cincin: LonLat[] }[]
-}
-type Relief = { info: ReliefInfo; elev: Uint16Array; masker: Uint8Array }
+export type { Ruang } from './Kamera'
 
-const EXAG = TINGGI_DILEBIHKAN / 1000
-const ALAS = -1.4
-// Tinggi tiang label dan sisi labelnya. Cimahi tepat di barat Kota Bandung, jadi labelnya dibuat menjauh.
+type Titik3 = [number, number, number]
+
+// Tinggi tiang label Bandung Raya dan sisi labelnya. Cimahi tepat di barat Kota Bandung, jadi labelnya dibuat menjauh.
 const TIANG: Record<string, { tinggi: number; sisi: 'tengah' | 'kiri' | 'kanan' }> = {
   'Kota Bandung': { tinggi: 7, sisi: 'kanan' },
   'Kota Cimahi': { tinggi: 7, sisi: 'kiri' },
@@ -46,441 +37,461 @@ const GESER_LABEL = {
   kanan: 'translate(6px, -50%)',
 }
 
-/** Sudut kamera dari vertikal: makin tinggi kanvasnya, makin tegak kamera agar maket mengisi ruang. */
-const sudutKamera = (aspek: number) => Math.min(Math.max(0.62 + 0.25 * aspek, 0.8), 1.0)
-
-/** Jarak kamera terkecil yang membuat seluruh balok maket masuk bingkai, dicari dengan pembagian dua. */
-function jarakPas(lebar: number, dalam: number, tinggi: number, aspek: number, phi: number) {
-  const cam = new THREE.PerspectiveCamera(30, aspek, 1, 4000)
-  const sudut: THREE.Vector3[] = []
-  for (const sx of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) for (const y of [ALAS, tinggi]) sudut.push(new THREE.Vector3(sx * lebar, y, sz * dalam))
-  const v = new THREE.Vector3()
-  const muat = (d: number) => {
-    cam.position.setFromSphericalCoords(d, phi, 0).add(SASARAN)
-    cam.lookAt(SASARAN)
-    cam.updateMatrixWorld()
-    return sudut.every((p) => {
-      v.copy(p).project(cam)
-      return Math.abs(v.x) < 0.95 && v.y < 0.8 && v.y > -0.84
-    })
-  }
-  let lo = 30
-  let hi = 900
-  for (let i = 0; i < 28; i++) {
-    const t = (lo + hi) / 2
-    if (muat(t)) hi = t
-    else lo = t
-  }
-  return hi
-}
-
-let muatan: Promise<Relief> | null = null
-export function muatRelief(): Promise<Relief> {
-  const base = import.meta.env.BASE_URL
-  const ambil = (p: string) => fetch(`${base}peta/${p}`).then((r) => {
-    if (!r.ok) throw new Error(`${p} gagal dimuat`)
-    return r
-  })
-  muatan ??= Promise.all([
-    ambil('relief.json').then((r) => r.json() as Promise<ReliefInfo>),
-    ambil('relief.bin').then((r) => r.arrayBuffer()),
-    ambil('wilayah.bin').then((r) => r.arrayBuffer()),
-  ]).then(([info, e, m]) => ({ info, elev: new Uint16Array(e), masker: new Uint8Array(m) }))
-  muatan.catch(() => {
-    muatan = null
-  })
-  return muatan
-}
-
-// ----------------------------------------------------------------------------- geometri
-function bangunMedan(r: Relief, langkah: number) {
-  const { w, h, bbox, kmLon, kmLat } = r.info
-  const lebar = (bbox[2] - bbox[0]) * kmLon
-  const dalam = (bbox[1] - bbox[3]) * kmLat
-  const kol = Math.floor((w - 1) / langkah) + 1
-  const bar = Math.floor((h - 1) / langkah) + 1
-  const pos = new Float32Array(kol * bar * 3)
-  const uv = new Float32Array(kol * bar * 2)
-  const tinggi = new Float32Array(kol * bar)
-  for (let j = 0; j < bar; j++) {
-    for (let i = 0; i < kol; i++) {
-      const gi = Math.min(i * langkah, w - 1)
-      const gj = Math.min(j * langkah, h - 1)
-      const v = j * kol + i
-      const y = r.elev[gj * w + gi] * EXAG
-      tinggi[v] = y
-      pos.set([(gi / (w - 1) - 0.5) * lebar, y, (gj / (h - 1) - 0.5) * dalam], v * 3)
-      uv.set([(gi + 0.5) / w, (gj + 0.5) / h], v * 2)
-    }
-  }
-  const idx = new Uint32Array((kol - 1) * (bar - 1) * 6)
-  let k = 0
-  for (let j = 0; j < bar - 1; j++) {
-    for (let i = 0; i < kol - 1; i++) {
-      const a = j * kol + i
-      const b = a + 1
-      const c = a + kol
-      const d = c + 1
-      idx.set([a, c, b, b, c, d], k)
-      k += 6
-    }
-  }
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  geo.setIndex(new THREE.BufferAttribute(idx, 1))
-  geo.computeVertexNormals()
-
-  // Dinding samping: membuat medan terlihat seperti maket yang dipotong dari bumi.
-  const tepi: number[] = []
-  for (let i = 0; i < kol; i++) tepi.push(i)
-  for (let j = 1; j < bar; j++) tepi.push(j * kol + kol - 1)
-  for (let i = kol - 2; i >= 0; i--) tepi.push((bar - 1) * kol + i)
-  for (let j = bar - 2; j > 0; j--) tepi.push(j * kol)
-  tepi.push(0)
-  const dPos: number[] = []
-  const dWarna: number[] = []
-  const atas = new THREE.Color('#E2EEF0')
-  const bawah = new THREE.Color('#A9CBD0')
-  for (let s = 0; s < tepi.length - 1; s++) {
-    const p = tepi[s]
-    const q = tepi[s + 1]
-    const [px, py, pz] = [pos[p * 3], pos[p * 3 + 1], pos[p * 3 + 2]]
-    const [qx, qy, qz] = [pos[q * 3], pos[q * 3 + 1], pos[q * 3 + 2]]
-    const nx = qz - pz
-    const nz = -(qx - px)
-    const sisi = 0.78 + 0.22 * Math.max(0, (nz * 0.8 - nx * 0.35) / (Math.hypot(nx, nz) || 1))
-    const ca = atas.clone().multiplyScalar(sisi)
-    const cb = bawah.clone().multiplyScalar(sisi)
-    dPos.push(px, py, pz, qx, qy, qz, qx, ALAS, qz, px, py, pz, qx, ALAS, qz, px, ALAS, pz)
-    for (const c of [ca, ca, cb, ca, cb, cb]) dWarna.push(c.r, c.g, c.b)
-  }
-  const dinding = new THREE.BufferGeometry()
-  dinding.setAttribute('position', new THREE.Float32BufferAttribute(dPos, 3))
-  dinding.setAttribute('color', new THREE.Float32BufferAttribute(dWarna, 3))
-
-  const keXZ = (lon: number, lat: number): [number, number] => [
-    ((lon - bbox[0]) / (bbox[2] - bbox[0]) - 0.5) * lebar,
-    ((bbox[1] - lat) / (bbox[1] - bbox[3]) - 0.5) * dalam,
-  ]
-  const tinggiDi = (lon: number, lat: number) => {
-    const fx = Math.min(Math.max(((lon - bbox[0]) / (bbox[2] - bbox[0]) * (w - 1)) / langkah, 0), kol - 1.001)
-    const fy = Math.min(Math.max(((bbox[1] - lat) / (bbox[1] - bbox[3]) * (h - 1)) / langkah, 0), bar - 1.001)
-    const i = Math.floor(fx)
-    const j = Math.floor(fy)
-    const tx = fx - i
-    const ty = fy - j
-    const a = tinggi[j * kol + i]
-    const b = tinggi[j * kol + i + 1]
-    const c = tinggi[(j + 1) * kol + i]
-    const d = tinggi[(j + 1) * kol + i + 1]
-    const bilinear = a * (1 - tx) * (1 - ty) + b * tx * (1 - ty) + c * (1 - tx) * ty + d * tx * ty
-    // Sedikit dinaikkan ke arah titik tertinggi sel supaya garis tidak tenggelam di bawah segitiga medan.
-    return bilinear * 0.85 + Math.max(a, b, c, d) * 0.15
-  }
-  const ke3D = (lon: number, lat: number, naik = 0.1): [number, number, number] => {
-    const [x, z] = keXZ(lon, lat)
-    return [x, tinggiDi(lon, lat) + naik, z]
-  }
-  return { geo, dinding, lebar, dalam, ke3D, tinggiDi }
-}
-
-const vertexShader = /* glsl */ `
-  varying vec3 vN;
-  varying vec2 vUv;
-  varying float vY;
-  void main() {
-    vUv = uv;
-    vY = position.y;
-    vN = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`
-const fragmentShader = /* glsl */ `
-  uniform sampler2D uTint;
-  uniform vec3 uCahaya;
-  uniform float uKontur;
-  varying vec3 vN;
-  varying vec2 vUv;
-  varying float vY;
-  void main() {
-    vec3 n = normalize(vN);
-    float dif = max(dot(n, uCahaya), 0.0);
-    float langit = 0.5 + 0.5 * n.y;
-    vec3 dasar = mix(vec3(0.918, 0.953, 0.953), vec3(0.988, 0.992, 0.992), smoothstep(0.8, 7.5, vY));
-    vec4 tint = texture2D(uTint, vUv);
-    vec3 warna = mix(dasar, tint.rgb, tint.a);
-    warna *= 0.5 + 0.47 * dif + 0.15 * langit;
-    float h = vY / uKontur;
-    float fw = fwidth(h);
-    // Kontur 100 m memudar di lereng curam supaya tidak berkedip; kontur 500 m tetap terlihat.
-    float garis = (1.0 - smoothstep(0.0, fw * 1.25, abs(fract(h - 0.5) - 0.5))) * (1.0 - smoothstep(0.22, 0.45, fw));
-    float h5 = h / 5.0;
-    float fw5 = fwidth(h5);
-    float utama = 1.0 - smoothstep(0.0, fw5 * 1.5, abs(fract(h5 - 0.5) - 0.5));
-    warna = mix(warna, warna * 0.8, max(garis * 0.3, utama * 0.5));
-    gl_FragColor = vec4(warna, 1.0);
-  }
-`
-
-const AIR: [number, number, number, number] = [126, 196, 226, 235]
-
-function isiTint(data: Uint8Array, r: Relief, status: Map<string, WilayahAktif>, terpilih: string, sorot: string | null) {
-  const warna = r.info.wilayah.map((nm): [number, number, number, number] => {
-    const w = status.get(nm)
-    const rgb = w ? WARNA[w.tingkat].rgb : [190, 204, 210]
-    const a = nm === terpilih ? 150 : nm === sorot ? 118 : 74
-    return [rgb[0], rgb[1], rgb[2], a]
-  })
-  const n = r.info.w * r.info.h
-  for (let p = 0; p < n; p++) {
-    const k = r.masker[p]
-    const c = k === 255 ? AIR : k > 0 ? warna[k - 1] : null
-    const o = p * 4
-    if (c) {
-      data[o] = c[0]
-      data[o + 1] = c[1]
-      data[o + 2] = c[2]
-      data[o + 3] = c[3]
-    } else {
-      data[o + 3] = 0
-    }
-  }
-}
-
-// ----------------------------------------------------------------------------- kamera
-const SASARAN = new THREE.Vector3(0, 1.5, 2)
-
-/** Sekali di awal: kamera turun dari pandangan atas ke sudut maket. Dilewati bila gerak dikurangi. */
-function KameraAwal({ jarak, phi, kurangiGerak, onSelesai }: { jarak: number; phi: number; kurangiGerak: boolean; onSelesai: () => void }) {
-  const { camera, invalidate } = useThree()
-  const mulai = useRef<number | null>(null)
-  const selesai = useRef(false)
-  const lapor = useRef(onSelesai)
-  lapor.current = onSelesai
-  const akhir = useMemo(() => new THREE.Vector3().setFromSphericalCoords(jarak, phi, 0).add(SASARAN), [jarak, phi])
-  const awal = useMemo(() => new THREE.Vector3().setFromSphericalCoords(jarak * 1.12, 0.3, 0).add(SASARAN), [jarak])
-
-  useEffect(() => {
-    if (!kurangiGerak || selesai.current) return
-    camera.position.copy(akhir)
-    camera.lookAt(SASARAN)
-    selesai.current = true
-    lapor.current()
-    invalidate()
-  }, [kurangiGerak, akhir, camera, invalidate])
-
-  // Saat ukuran kanvas berubah setelah intro, jaga arah pandang dan sesuaikan jaraknya saja.
-  useEffect(() => {
-    if (!selesai.current) return
-    const arah = camera.position.clone().sub(SASARAN)
-    camera.position.copy(SASARAN).add(arah.setLength(jarak))
-    invalidate()
-  }, [jarak, camera, invalidate])
-
-  useFrame((s) => {
-    if (selesai.current) return
-    mulai.current ??= s.clock.elapsedTime
-    const k = Math.min((s.clock.elapsedTime - mulai.current) / 2.2, 1)
-    const e = 1 - Math.pow(1 - k, 3)
-    camera.position.lerpVectors(awal, akhir, e)
-    camera.lookAt(SASARAN)
-    if (k < 1) invalidate()
-    else {
-      selesai.current = true
-      lapor.current()
-    }
-  })
-  return null
-}
-
-// ----------------------------------------------------------------------------- adegan
-type Props = {
+export type PropsDiorama = {
   wilayah: WilayahAktif[]
   terpilih: string
+  /** tanggal besok (YYYY-MM-DD) untuk membaca prakiraan hujan */
+  besok: string
+  seluruhJabar: boolean
   onPilih: (nama: string) => void
   interaktif: boolean
   kurangiGerak: boolean
   ringan: boolean
+  /** maket sedang terlihat di layar; animasi berhenti bila tidak */
+  aktif: boolean
+  ruang: Ruang
   onArah?: (sudut: number) => void
-  onSiap?: (wilayahRelief: string[]) => void
+  onSiap?: () => void
 }
 
-function Adegan({ relief, wilayah, terpilih, onPilih, interaktif, kurangiGerak, ringan, onArah, onSiap }: Props & { relief: Relief }) {
-  const { size, invalidate } = useThree()
+// ----------------------------------------------------------------------------- penanda
+function Pin({ dasar, tinggi, sisi, aktif, ringan, w, onPilih }: {
+  dasar: Titik3
+  tinggi: number
+  sisi: 'tengah' | 'kiri' | 'kanan'
+  aktif: boolean
+  ringan: boolean
+  w: WilayahAktif
+  onPilih: (nama: string) => void
+}) {
+  const puncak: Titik3 = [dasar[0], dasar[1] + tinggi, dasar[2]]
+  const nama = ringan ? NAMA_RINGKAS[w.nama] ?? namaPendek(w.nama) : namaPendek(w.nama)
+  return (
+    <group>
+      <Line points={[dasar, puncak]} color="#0B1F33" lineWidth={1.2} transparent opacity={aktif ? 0.85 : 0.45} />
+      <Html position={puncak} zIndexRange={[30, 0]}>
+        <button
+          type="button"
+          onClick={() => onPilih(w.nama)}
+          style={{ transform: GESER_LABEL[sisi] }}
+          className={`flex items-center whitespace-nowrap rounded-full border font-semibold shadow-[0_2px_10px_rgba(11,31,51,0.12)] transition ${
+            ringan ? 'gap-1.5 px-2.5 py-1 text-[11.5px]' : 'gap-2 px-3 py-1.5 text-[12.5px]'
+          } ${aktif ? 'border-ink bg-ink text-white' : 'border-line bg-white/95 text-ink hover:border-ink'}`}
+        >
+          <span className="h-2 w-2 rounded-full" style={{ background: WARNA[w.tingkat].isi }} />
+          {nama}
+          {(!ringan || aktif) && <span className={`angka ${aktif ? 'text-white/75' : 'text-muted'}`}>{skor(w.skor)}</span>}
+        </button>
+      </Html>
+    </group>
+  )
+}
+
+// ----------------------------------------------------------------------------- wilayah terangkat
+function warnaDinding(s: Status) {
+  return warnaMentah(WARNA[s].isi).lerp(warnaMentah(WARNA[s].tinta), 0.3)
+}
+
+function KepingWilayah({ medan, k, tingkat, indeks, palet, ukuran, angkat, turun, gerak, onHilang, children }: {
+  medan: Medan
+  k: number
+  tingkat: Status
+  indeks: THREE.Texture
+  palet: THREE.Texture
+  ukuran: [number, number]
+  angkat: number
+  turun: boolean
+  gerak: boolean
+  onHilang: () => void
+  children?: ReactNode
+}) {
+  const { invalidate } = useThree()
+  const data = useMemo(() => bangunKeping(medan, k), [medan, k])
+  const grup = useRef<THREE.Group>(null)
+  const nilai = useRef(0)
+  const hilang = useRef(false)
+  const bahanAtas = useMemo(() => {
+    const [r, g, b] = WARNA[tingkat].rgb
+    return bahanMedan({ indeks, palet, ukuran, warnaTetap: new THREE.Vector4(r / 255, g / 255, b / 255, 0.62) })
+  }, [indeks, palet, ukuran, tingkat])
+  const bahanSisi = useMemo(() => bahanDinding(warnaDinding(tingkat)), [tingkat])
+  useEffect(() => () => {
+    data?.atas.dispose()
+    data?.dinding.dispose()
+  }, [data])
+  useEffect(() => () => {
+    bahanAtas.dispose()
+    bahanSisi.dispose()
+  }, [bahanAtas, bahanSisi])
+
+  useFrame((_, dt) => {
+    const sasaran = turun ? 0 : angkat
+    const v = nilai.current
+    const baru = gerak ? v + (sasaran - v) * (1 - Math.exp(-dt * (turun ? 10 : 5))) : sasaran
+    nilai.current = baru
+    if (grup.current) grup.current.position.y = baru
+    bahanSisi.uniforms.uAngkat.value = baru
+    if (Math.abs(baru - sasaran) > 0.004) invalidate()
+    else if (turun && !hilang.current) {
+      hilang.current = true
+      onHilang()
+    }
+  })
+
+  if (!data) return null
+  return (
+    <group ref={grup}>
+      <mesh geometry={data.atas} material={bahanAtas} renderOrder={1} />
+      <mesh geometry={data.dinding} material={bahanSisi} renderOrder={1} />
+      <Line points={data.tepi} segments color="#0B1F33" lineWidth={2.2} transparent opacity={0.85} />
+      {!turun && children}
+    </group>
+  )
+}
+
+// ----------------------------------------------------------------------------- adegan
+function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interaktif, kurangiGerak, ringan, aktif, ruang, onArah, onSiap }: PropsDiorama & { peta: Peta }) {
+  const { size, camera, gl, scene, invalidate } = useThree()
   const kontrol = useRef<OrbitControlsImpl>(null)
-  const [introSelesai, setIntroSelesai] = useState(false)
-  const [sorot, setSorot] = useState<string | null>(null)
-  const m = useMemo(() => bangunMedan(relief, ringan ? 2 : 1), [relief, ringan])
-  const status = useMemo(() => new Map(wilayah.map((w) => [w.nama, w])), [wilayah])
-
-  const tekstur = useMemo(() => {
-    const t = new THREE.DataTexture(new Uint8Array(relief.info.w * relief.info.h * 4), relief.info.w, relief.info.h)
-    t.magFilter = THREE.LinearFilter
-    t.minFilter = THREE.LinearFilter
-    t.generateMipmaps = false
-    return t
-  }, [relief])
-  useEffect(() => {
-    isiTint(tekstur.image.data as Uint8Array, relief, status, terpilih, sorot)
-    tekstur.needsUpdate = true
-    invalidate()
-  }, [tekstur, relief, status, terpilih, sorot, invalidate])
-
-  const bahan = useMemo(() => new THREE.ShaderMaterial({
-    uniforms: {
-      uTint: { value: tekstur },
-      uCahaya: { value: new THREE.Vector3(-0.55, 0.78, -0.3).normalize() },
-      uKontur: { value: 100 * EXAG },
+  const gerak = aktif && !kurangiGerak
+  const pr = useMemo(() => buatProyeksi(peta.info), [peta])
+  const maket = useMemo(() => bangunMedan(peta.maket, pr, ringan ? 2 : 1, 2.5), [peta, pr, ringan])
+  const jabar = useMemo(() => bangunMedan(peta.jabar, pr, ringan ? 2 : 1), [peta, pr, ringan])
+  const tinggiDi = useCallback(
+    (x: number, z: number) => (dalamMedan(maket, x, z) ? maket.tinggiDi(x, z) : dalamMedan(jabar, x, z) ? jabar.tinggiDi(x, z) : -60),
+    [maket, jabar],
+  )
+  const ke3D = useCallback(
+    (lon: number, lat: number, naik = 0.1): Titik3 => {
+      const x = pr.keX(lon)
+      const z = pr.keZ(lat)
+      return [x, Math.max(tinggiDi(x, z), 0) + naik, z]
     },
-    vertexShader,
-    fragmentShader,
-    polygonOffset: true,
-    polygonOffsetFactor: 1,
-    polygonOffsetUnits: 1,
-  }), [tekstur])
+    [pr, tinggiDi],
+  )
+  const status = useMemo(() => new Map(wilayah.map((w) => [w.nama, w])), [wilayah])
+  const indeks = useMemo(() => new Map(peta.info.wilayah.map((nm, i) => [nm, i + 1])), [peta])
+  const kondisi = useRef<Kondisi>({ jarak: 400, sasaran: new THREE.Vector3(), sibuk: true })
+  const [sorot, setSorot] = useState<string | null>(null)
+  const [dekat, setDekat] = useState(false)
+  const [introSelesai, setIntroSelesai] = useState(false)
 
-  useEffect(() => () => {
-    m.geo.dispose()
-    m.dinding.dispose()
-  }, [m])
-  useEffect(() => () => {
-    bahan.dispose()
-    tekstur.dispose()
-  }, [bahan, tekstur])
+  // --- tekstur dan bahan medan
+  const tMaket = useMemo(() => teksturIndeks(peta.maket.masker, peta.maket.w, peta.maket.h), [peta])
+  const tJabar = useMemo(() => teksturIndeks(peta.jabar.masker, peta.jabar.w, peta.jabar.h), [peta])
+  const palet = useMemo(() => teksturPalet(), [])
+  const ukuranMaket = useMemo<[number, number]>(() => [peta.maket.w, peta.maket.h], [peta])
+  const ukuranJabar = useMemo<[number, number]>(() => [peta.jabar.w, peta.jabar.h], [peta])
+  const bahanMaket = useMemo(() => bahanMedan({ indeks: tMaket, ukuran: ukuranMaket, palet }), [tMaket, ukuranMaket, palet])
+  const bahanJabar = useMemo(
+    () => bahanMedan({ indeks: tJabar, ukuran: ukuranJabar, palet, tenggelam: [maket.x0 + 0.05, maket.z0 + 0.05, maket.x1 - 0.05, maket.z1 - 0.05], dalam: 2, pudar: 28 }),
+    [tJabar, ukuranJabar, palet, maket],
+  )
   useEffect(() => {
-    onSiap?.(relief.info.wilayah)
-  }, [onSiap, relief])
+    const d = palet.image.data as Uint8Array
+    d.set([206, 216, 219, 96], 0)
+    peta.info.wilayah.forEach((nm, i) => {
+      const w = status.get(nm)
+      const rgb = w ? WARNA[w.tingkat].rgb : [190, 204, 210]
+      d.set([rgb[0], rgb[1], rgb[2], nm === terpilih ? 150 : nm === sorot ? 118 : 74], (i + 1) * 4)
+    })
+    d.set([190, 223, 234, 255], LAUT * 4)
+    d.set([126, 196, 226, 240], WADUK * 4)
+    palet.needsUpdate = true
+    invalidate()
+  }, [palet, peta, status, terpilih, sorot, invalidate])
+  useEffect(() => () => {
+    maket.geo.dispose()
+    jabar.geo.dispose()
+  }, [maket, jabar])
+  useEffect(() => () => {
+    bahanMaket.dispose()
+    bahanJabar.dispose()
+  }, [bahanMaket, bahanJabar])
+  useEffect(() => () => {
+    tMaket.dispose()
+    tJabar.dispose()
+    palet.dispose()
+  }, [tMaket, tJabar, palet])
 
-  const garisBatas = useMemo(() => {
-    const titik: [number, number, number][] = []
-    for (const bagian of Object.values(relief.info.batas)) {
-      for (const g of bagian) {
-        for (let i = 0; i < g.length - 1; i++) titik.push(m.ke3D(...g[i], 0.06), m.ke3D(...g[i + 1], 0.06))
+  // --- garis batas dan sungai
+  const garis = useMemo(() => {
+    const batasMaket: Titik3[] = []
+    for (const bagian of Object.values(peta.info.batas)) {
+      for (const g of bagian) for (let i = 0; i < g.length - 1; i++) batasMaket.push(ke3D(...g[i], 0.06), ke3D(...g[i + 1], 0.06))
+    }
+    const batasJabar: Titik3[] = []
+    for (const bagian of Object.values(peta.info.batasJabar)) {
+      for (const g0 of bagian) {
+        const g = rapatkan(g0, () => 0.006)
+        for (let i = 0; i < g.length - 1; i++) batasJabar.push(ke3D(...g[i], 0.1), ke3D(...g[i + 1], 0.1))
       }
     }
-    return titik
-  }, [relief, m])
-  const batasTerpilih = useMemo(
-    () => (relief.info.batas[terpilih] ?? []).map((g) => g.map(([lon, lat]) => m.ke3D(lon, lat, 0.12))),
-    [relief, terpilih, m],
-  )
-  const sungai = useMemo(() => {
-    const utama: [number, number, number][] = []
-    const anak: [number, number, number][] = []
-    for (const s of relief.info.sungai) {
-      const tujuan = s.utama ? utama : anak
-      for (let i = 0; i < s.titik.length - 1; i++) tujuan.push(m.ke3D(...s.titik[i], 0.1), m.ke3D(...s.titik[i + 1], 0.1))
+    const anak: Titik3[] = []
+    for (const s of peta.info.sungai) for (let i = 0; i < s.titik.length - 1; i++) anak.push(ke3D(...s.titik[i], 0.1), ke3D(...s.titik[i + 1], 0.1))
+    const besar = peta.info.sungaiJabar.map((s) => ({
+      kunci: `${s.nama}-${s.km}`,
+      utama: s.utama,
+      titik: rapatkan(s.titik, (lon, lat) => (dalamKotak(peta.maket.bbox, lon, lat) ? 0.0025 : 0.006)).map(([lon, lat]) => ke3D(lon, lat, s.utama ? 0.16 : 0.13)),
+    }))
+    return { batasMaket, batasJabar, anak, besar }
+  }, [peta, ke3D])
+  const alir = useRef<(Line2 | null)[]>([])
+
+  // --- hujan besok per wilayah
+  const hujanPerIndeks = useMemo(() => {
+    const arr = new Float32Array(256)
+    for (const w of wilayah) {
+      const k = indeks.get(w.nama)
+      if (k) arr[k] = w.hujan.find(([t]) => t === besok)?.[1] ?? 0
     }
-    return { utama, anak }
-  }, [relief, m])
+    return arr
+  }, [wilayah, indeks, besok])
 
-  const pinBR = useMemo(() => wilayah.filter((w) => w.bandungRaya && relief.info.label[w.nama]).map((w) => {
-    const [lon, lat] = relief.info.label[w.nama]
-    const dasar = m.ke3D(lon, lat, 0)
-    const t = TIANG[w.nama] ?? { tinggi: 6, sisi: 'tengah' as const }
-    const puncak: [number, number, number] = [dasar[0], dasar[1] + t.tinggi, dasar[2]]
-    return { w, dasar, puncak, sisi: t.sisi }
-  }), [wilayah, relief, m])
+  // --- pandangan kamera
+  const kotakJabar = useMemo(() => {
+    const k = new THREE.Box3()
+    for (const inf of Object.values(peta.info.info)) {
+      k.expandByPoint(new THREE.Vector3(pr.keX(inf.kotak[0]), 0, pr.keZ(inf.kotak[1])))
+      k.expandByPoint(new THREE.Vector3(pr.keX(inf.kotak[2]), 3, pr.keZ(inf.kotak[3])))
+    }
+    return k
+  }, [peta, pr])
+  const lebarBebas = size.width - ruang.kiri - ruang.kanan
+  const tinggiBebas = size.height - ruang.atas - ruang.bawah
+  const phiWilayah = Math.min(Math.max(0.62 + 0.25 * (lebarBebas / Math.max(tinggiBebas, 1)), 0.8), 1.0)
+  const tujuan = useMemo<Pandang>(() => {
+    const inf = peta.info.info[terpilih]
+    if (seluruhJabar || !inf) {
+      const sasaran = kotakJabar.getCenter(new THREE.Vector3()).setY(0)
+      return { sasaran, phi: 0.62, theta: 0, jarak: jarakPas(kotakJabar, sasaran, 0.62, 0, size.width, size.height, ruang) }
+    }
+    const [lon0, latN, lon1, latS] = inf.kotak
+    const cx = (pr.keX(lon0) + pr.keX(lon1)) / 2
+    const cz = (pr.keZ(latN) + pr.keZ(latS)) / 2
+    const lebar = Math.max(pr.keX(lon1) - pr.keX(lon0), 34)
+    const dalam = Math.max(pr.keZ(latS) - pr.keZ(latN), 26)
+    const kotak = new THREE.Box3(new THREE.Vector3(cx - lebar / 2, 0, cz - dalam / 2), new THREE.Vector3(cx + lebar / 2, inf.tinggi * EXAG + 3, cz + dalam / 2))
+    const sasaran = new THREE.Vector3(cx, Math.max(tinggiDi(cx, cz), 0), cz)
+    return { sasaran, phi: phiWilayah, theta: 0, jarak: jarakPas(kotak, sasaran, phiWilayah, 0, size.width, size.height, ruang) }
+  }, [peta, pr, terpilih, seluruhJabar, kotakJabar, tinggiDi, phiWilayah, size.width, size.height, ruang])
+  const awal = useMemo<Pandang>(() => {
+    const sasaran = kotakJabar.getCenter(new THREE.Vector3()).setY(0)
+    return { sasaran, phi: 0.03, theta: -0.42, jarak: jarakPas(kotakJabar, sasaran, 0.03, -0.42, size.width, size.height, ruang) * 1.04 }
+  }, [kotakJabar, size.width, size.height, ruang])
+  const angkat = Math.min(Math.max(tujuan.jarak * 0.011, 1.2), 5)
 
-  const aspek = size.width / Math.max(size.height, 1)
-  const phi = sudutKamera(aspek)
-  const jarak = useMemo(() => jarakPas(m.lebar, m.dalam, relief.info.elev.max * EXAG, aspek, phi), [m, relief, aspek, phi])
+  // --- keping wilayah terpilih (yang lama turun, yang baru naik)
+  const [daftarKeping, setDaftarKeping] = useState<{ id: number; nama: string; turun: boolean }[]>([])
+  const idKeping = useRef(0)
+  useEffect(() => {
+    setDaftarKeping((lama) => [...lama.map((k) => ({ ...k, turun: true })), { id: ++idKeping.current, nama: terpilih, turun: false }])
+  }, [terpilih])
+  const dalamMaket = useCallback((nm: string) => {
+    const k = peta.info.info[nm]?.kotak
+    return !!k && dalamKotak(peta.maket.bbox, k[0], k[1]) && dalamKotak(peta.maket.bbox, k[2], k[3])
+  }, [peta])
 
-  const wilayahDi = (e: { uv?: THREE.Vector2 }) => {
-    if (!e.uv) return null
-    const { w, h, wilayah: daftar } = relief.info
-    const i = Math.min(w - 1, Math.max(0, Math.floor(e.uv.x * w)))
-    const j = Math.min(h - 1, Math.max(0, Math.floor(e.uv.y * h)))
-    const k = relief.masker[j * w + i]
-    return k > 0 && k < 255 ? daftar[k - 1] : null
-  }
+  // --- sorot dan klik dengan penembak sinar medan
+  const puncakMedan = Math.max(peta.info.elev.max, peta.info.jabar.elev.max) * EXAG + 0.5
+  const pilihRef = useRef(onPilih)
+  pilihRef.current = onPilih
+  useEffect(() => {
+    const el = gl.domElement
+    const sinar = new THREE.Raycaster()
+    const ndc = new THREE.Vector2()
+    let tekan: { x: number; y: number } | null = null
+    let antre = 0
+    const cari = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect()
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+      sinar.setFromCamera(ndc, camera)
+      const p = tembakMedan(sinar.ray, tinggiDi, puncakMedan)
+      if (!p) return null
+      const k = wilayahDiTitik(peta.maket, peta.jabar, pr, p.x, p.z)
+      return k > 0 ? peta.info.wilayah[k - 1] : null
+    }
+    const gerakPointer = (e: PointerEvent) => {
+      if (!interaktif || e.pointerType === 'touch') return
+      if (tekan && Math.hypot(e.clientX - tekan.x, e.clientY - tekan.y) > 4) return
+      cancelAnimationFrame(antre)
+      antre = requestAnimationFrame(() => {
+        const nm = cari(e)
+        setSorot((lama) => (lama === nm ? lama : nm))
+        el.style.cursor = nm ? 'pointer' : ''
+      })
+    }
+    const turun = (e: PointerEvent) => {
+      tekan = { x: e.clientX, y: e.clientY }
+    }
+    const naik = (e: PointerEvent) => {
+      if (tekan && Math.hypot(e.clientX - tekan.x, e.clientY - tekan.y) < 6) {
+        const nm = cari(e)
+        if (nm) pilihRef.current(nm)
+      }
+      tekan = null
+    }
+    const keluar = () => {
+      cancelAnimationFrame(antre)
+      tekan = null
+      setSorot(null)
+      el.style.cursor = ''
+    }
+    el.addEventListener('pointermove', gerakPointer)
+    el.addEventListener('pointerdown', turun)
+    el.addEventListener('pointerup', naik)
+    el.addEventListener('pointerleave', keluar)
+    el.addEventListener('pointercancel', keluar)
+    return () => {
+      cancelAnimationFrame(antre)
+      el.removeEventListener('pointermove', gerakPointer)
+      el.removeEventListener('pointerdown', turun)
+      el.removeEventListener('pointerup', naik)
+      el.removeEventListener('pointerleave', keluar)
+      el.removeEventListener('pointercancel', keluar)
+    }
+  }, [gl, camera, tinggiDi, puncakMedan, peta, pr, interaktif])
 
-  const sorotInfo = sorot && sorot !== terpilih && !TIANG[sorot] ? status.get(sorot) : undefined
-  const sorotLabel = sorot ? relief.info.label[sorot] : undefined
+  useEffect(() => {
+    onSiap?.()
+  }, [onSiap])
+
+  // --- per bingkai: kabut, kilau air, aliran sungai, jarak pandang
+  useFrame((s, dt) => {
+    const d = kondisi.current.jarak
+    const kabut = scene.fog as THREE.Fog | null
+    if (kabut) {
+      kabut.near = d * 0.95
+      kabut.far = d * 2.5
+    }
+    if (gerak) {
+      const t = s.clock.elapsedTime
+      bahanMaket.uniforms.uWaktu.value = t
+      bahanJabar.uniforms.uWaktu.value = t
+      const skala = 150 / d
+      alir.current.forEach((l, i) => {
+        if (!l) return
+        const m = l.material as LineMaterial
+        m.dashScale = skala
+        m.dashOffset -= dt * (garis.besar[i]?.utama ? 2.4 : 1.6)
+      })
+    }
+    const dekatBaru = dekat ? d < 430 : d < 370
+    if (dekatBaru !== dekat) setDekat(dekatBaru)
+  })
+
+  const sorotInfo = sorot && sorot !== terpilih && !(dekat && TIANG[sorot]) ? status.get(sorot) : undefined
+  const sorotLabel = sorot ? peta.info.info[sorot]?.label : undefined
+  const tinggiPin = (nm: string) => TIANG[nm]?.tinggi ?? Math.min(Math.max(tujuan.jarak * 0.05, 6), 18)
 
   return (
     <>
-      <KameraAwal jarak={jarak} phi={phi} kurangiGerak={kurangiGerak} onSelesai={() => setIntroSelesai(true)} />
       <OrbitControls
         ref={kontrol}
         makeDefault
-        enabled={introSelesai && interaktif}
         enablePan={false}
         enableZoom={false}
         enableDamping
         dampingFactor={0.08}
-        rotateSpeed={0.55}
-        minPolarAngle={0.25}
-        maxPolarAngle={1.22}
-        target={SASARAN}
+        rotateSpeed={0.5}
+        minPolarAngle={0.2}
+        maxPolarAngle={1.25}
         onChange={() => {
           if (kontrol.current && onArah) onArah(kontrol.current.getAzimuthalAngle())
         }}
       />
-      <mesh
-        geometry={m.geo}
-        material={bahan}
-        onPointerMove={(e) => {
-          if (!interaktif) return
-          const nm = wilayahDi(e)
-          if (nm !== sorot) setSorot(nm)
-          document.body.style.cursor = nm ? 'pointer' : ''
-        }}
-        onPointerOut={() => {
-          setSorot(null)
-          document.body.style.cursor = ''
-        }}
-        onClick={(e) => {
-          if (e.delta > 5) return
-          const nm = wilayahDi(e)
-          if (nm && status.has(nm)) onPilih(nm)
-        }}
+      <Kamera
+        tujuan={tujuan}
+        kunci={seluruhJabar ? 'jabar' : terpilih}
+        awal={awal}
+        kurangiGerak={kurangiGerak}
+        interaktif={interaktif}
+        kondisi={kondisi}
+        ruang={ruang}
+        onArah={onArah}
+        onIntroSelesai={() => setIntroSelesai(true)}
       />
-      <mesh geometry={m.dinding}>
-        <meshBasicMaterial vertexColors side={THREE.DoubleSide} />
-      </mesh>
-      <Line points={garisBatas} segments color="#0B1F33" lineWidth={1} transparent opacity={0.28} />
-      {batasTerpilih.map((g, i) => (
-        <Line key={`${terpilih}-${i}`} points={g} color="#0B1F33" lineWidth={2.4} transparent opacity={0.9} />
+
+      {/* Maket digambar lebih dulu supaya relief Jawa Barat di bawahnya langsung ditolak uji kedalaman */}
+      <mesh geometry={maket.geo} material={bahanMaket} renderOrder={-1} />
+      <mesh geometry={jabar.geo} material={bahanJabar} />
+
+      <Line points={garis.batasJabar} segments color="#0B1F33" lineWidth={1} transparent opacity={0.2} />
+      <Line points={garis.batasMaket} segments color="#0B1F33" lineWidth={1} transparent opacity={0.26} />
+      {garis.anak.length > 0 && <Line points={garis.anak} segments color="#2A8BC4" lineWidth={1.3} transparent opacity={0.85} />}
+      {garis.besar.map((s, i) => (
+        <group key={s.kunci}>
+          <Line points={s.titik} color={s.utama ? '#1D7FB8' : '#3B93C6'} lineWidth={s.utama ? 3.2 : 1.8} transparent opacity={s.utama ? 1 : 0.85} />
+          <Line
+            ref={(el: Line2 | null) => {
+              alir.current[i] = el
+            }}
+            points={s.titik}
+            color="#E3F5FC"
+            lineWidth={s.utama ? 1.6 : 1}
+            dashed
+            dashSize={1.1}
+            gapSize={3.4}
+            transparent
+            opacity={gerak ? 0.95 : 0}
+            renderOrder={2}
+          />
+        </group>
       ))}
-      {sungai.anak.length > 0 && <Line points={sungai.anak} segments color="#2A8BC4" lineWidth={1.3} transparent opacity={0.85} />}
-      {sungai.utama.length > 0 && <Line points={sungai.utama} segments color="#1D7FB8" lineWidth={3.2} />}
-      <ContactShadows
-        position={[0, ALAS - 0.05, 0]}
-        scale={[m.lebar * 1.3, m.dalam * 1.3]}
-        far={14}
-        blur={2.6}
-        opacity={0.3}
-        color="#0B1F33"
-        frames={1}
-        resolution={512}
-      />
-      {pinBR.map(({ w, dasar, puncak, sisi }) => {
-        const aktif = w.nama === terpilih
+
+      {daftarKeping.map((item) => {
+        const w = status.get(item.nama)
+        const k = indeks.get(item.nama)
+        if (!w || !k) return null
+        const diMaket = dalamMaket(item.nama)
+        const inf = peta.info.info[item.nama]
+        const label = TIANG[item.nama] ? peta.info.label[item.nama] ?? inf.label : inf.label
         return (
-          <group key={w.nama}>
-            <Line points={[dasar, puncak]} color="#0B1F33" lineWidth={1.2} transparent opacity={aktif ? 0.85 : 0.45} />
-            <Html position={puncak} zIndexRange={[30, 0]}>
-              <button
-                type="button"
-                onClick={() => onPilih(w.nama)}
-                style={{ transform: GESER_LABEL[sisi] }}
-                className={`flex items-center whitespace-nowrap rounded-full border font-semibold shadow-[0_2px_10px_rgba(11,31,51,0.12)] transition ${
-                  ringan ? 'gap-1.5 px-2.5 py-1 text-[11.5px]' : 'gap-2 px-3 py-1.5 text-[12.5px]'
-                } ${aktif ? 'border-ink bg-ink text-white' : 'border-line bg-white/95 text-ink hover:border-ink'}`}
-              >
-                <span className="h-2 w-2 rounded-full" style={{ background: WARNA[w.tingkat].isi }} />
-                {ringan ? NAMA_RINGKAS[w.nama] ?? namaPendek(w.nama) : namaPendek(w.nama)}
-                {!ringan && <span className={`angka ${aktif ? 'text-white/75' : 'text-muted'}`}>{skor(w.skor)}</span>}
-              </button>
-            </Html>
-          </group>
+          <KepingWilayah
+            key={item.id}
+            medan={diMaket ? maket : jabar}
+            k={k}
+            tingkat={w.tingkat}
+            indeks={diMaket ? tMaket : tJabar}
+            palet={palet}
+            ukuran={diMaket ? ukuranMaket : ukuranJabar}
+            angkat={angkat}
+            turun={item.turun}
+            gerak={gerak && introSelesai}
+            onHilang={() => setDaftarKeping((lama) => lama.filter((x) => x.id !== item.id))}
+          >
+            <Pin
+              dasar={ke3D(label[0], label[1], 0)}
+              tinggi={tinggiPin(item.nama)}
+              sisi={TIANG[item.nama]?.sisi ?? 'tengah'}
+              aktif
+              ringan={ringan}
+              w={w}
+              onPilih={onPilih}
+            />
+          </KepingWilayah>
         )
       })}
-      {/* Satu elemen tooltip yang selalu terpasang; isinya disembunyikan saat tidak ada wilayah yang disorot. */}
+
+      {dekat &&
+        !ringan &&
+        wilayah
+          .filter((w) => w.bandungRaya && w.nama !== terpilih && peta.info.label[w.nama])
+          .map((w) => (
+            <Pin
+              key={w.nama}
+              dasar={ke3D(...peta.info.label[w.nama], 0)}
+              tinggi={TIANG[w.nama]?.tinggi ?? 6}
+              sisi={TIANG[w.nama]?.sisi ?? 'tengah'}
+              aktif={false}
+              ringan={ringan}
+              w={w}
+              onPilih={onPilih}
+            />
+          ))}
+
       <Html
-        position={sorotLabel ? m.ke3D(sorotLabel[0], sorotLabel[1], 2.5) : [0, -50, 0]}
+        position={sorotLabel ? ke3D(sorotLabel[0], sorotLabel[1], 2.5) : [0, -500, 0]}
         center
         zIndexRange={[25, 0]}
         style={{ pointerEvents: 'none' }}
@@ -495,16 +506,20 @@ function Adegan({ relief, wilayah, terpilih, onPilih, interaktif, kurangiGerak, 
           </div>
         </div>
       </Html>
+
+      {!kurangiGerak && <Hujan jabar={jabar} hujanPerIndeks={hujanPerIndeks} kondisi={kondisi} ringan={ringan} />}
     </>
   )
 }
 
-export default function Diorama(props: Props) {
-  const [relief, setRelief] = useState<Relief | null>(null)
+export default function Diorama(props: PropsDiorama) {
+  const [peta, setPeta] = useState<Peta | null>(null)
   const [galat, setGalat] = useState(false)
+  // Resolusi diturunkan otomatis bila laju gambar di perangkat ini terlalu rendah.
+  const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, props.ringan ? 1.5 : 2))
   useEffect(() => {
     let hidup = true
-    muatRelief().then((r) => hidup && setRelief(r)).catch(() => hidup && setGalat(true))
+    muatPeta().then((p) => hidup && setPeta(p)).catch(() => hidup && setGalat(true))
     return () => {
       hidup = false
     }
@@ -519,13 +534,15 @@ export default function Diorama(props: Props) {
   return (
     <Canvas
       flat
-      dpr={props.ringan ? [1, 1.5] : [1, 2]}
-      frameloop="demand"
-      camera={{ fov: 30, near: 1, far: 900, position: [0, 160, 40] }}
+      dpr={dpr}
+      frameloop={props.aktif && !props.kurangiGerak ? 'always' : 'demand'}
+      camera={{ fov: 30, near: 2, far: 8000, position: [0, 900, 20] }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
       style={{ touchAction: props.interaktif ? 'none' : 'pan-y' }}
     >
-      {relief && <Adegan relief={relief} {...props} />}
+      <fog attach="fog" args={[WARNA_KABUT, 300, 900]} />
+      <PerformanceMonitor bounds={() => [50, 60]} flipflops={3} onDecline={() => setDpr((d) => Math.max(1, d - 0.5))} onFallback={() => setDpr(1)} />
+      {peta && <Adegan peta={peta} {...props} />}
     </Canvas>
   )
 }

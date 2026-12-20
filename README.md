@@ -16,7 +16,8 @@ Capstone Project **Kelompok Dataforge**, DATASCAPE Academy 2026.
 ## Situs 3D (folder `web/`)
 Situs statis React + TypeScript + Tailwind CSS + React Three Fiber, diterbitkan ke GitHub Pages.
 
-- **Maket 3D Cekungan Bandung** dari data elevasi SRTM asli, diwarnai status risiko besok, lengkap dengan Sungai Citarum dan Waduk Saguling/Cirata dari OpenStreetMap.
+- **Maket 3D Jawa Barat layar penuh** dari data elevasi asli: seluruh provinsi beresolusi ±650 m dengan Cekungan Bandung ±290 m di tengahnya, diwarnai status risiko besok. Kamera turun dari atas Jawa Barat ke wilayah pilihan, dan wilayah itu terangkat dari peta.
+- **Hujan dan sungai yang hidup**: kerapatan butiran hujan mengikuti prakiraan hujan besok tiap kabupaten/kota; Citarum, Cimanuk, Citanduy, Ciliwung, dan Cisadane mengalir searah arus aslinya ke laut (data OpenStreetMap); empat waduk besar ikut ditampilkan. Animasi berhenti saat maket tidak terlihat atau bila perangkat meminta gerak dikurangi.
 - **Simulator di browser**: Random Forest 400 pohon diekspor ke berkas biner 2,2 MB (`scripts/ekspor_model_web.py`) dan dijalankan dengan TypeScript. Tes Vitest memastikan skornya identik dengan scikit-learn pada 500 skenario acak (selisih < 0,000001).
 - **Penjelasan skor**: kontribusi tiap faktor dihitung dari jalur keputusan pohon (metode Saabas), sehingga pengguna melihat faktor apa yang menaikkan atau menurunkan risiko.
 - **Pembaruan otomatis**: GitHub Actions (`.github/workflows/situs.yml`) menjalankan `scripts/prediksi_batch.py` setiap 3 jam, menguji paritas model, membangun situs, lalu menerbitkannya.

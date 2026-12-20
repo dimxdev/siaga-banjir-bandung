@@ -1,9 +1,10 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState, type RefObject } from 'react'
-import { useGerakDikurangi, useMedia, useTerlihat } from '../lib/hooks'
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useDiLayar, useGerakDikurangi, useMedia } from '../lib/hooks'
 import { namaPendek, skor, tanggalPanjang } from '../lib/format'
 import { TINGGI_DILEBIHKAN } from './scene/konstanta'
 import { WARNA } from '../lib/status'
 import type { Prediksi, WilayahAktif } from '../lib/types'
+import type { Ruang } from './scene/Kamera'
 import { Bagikan } from './Bagikan'
 import { StatusCard } from './StatusCard'
 
@@ -93,26 +94,41 @@ function Kompas({ kompasRef }: { kompasRef: RefObject<HTMLDivElement | null> }) 
   )
 }
 
-function Legenda() {
+function Legenda({ hujan, petunjuk }: { hujan: boolean; petunjuk: string | null }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl border border-line bg-white/92 px-3.5 py-2.5 text-[12px] text-ink-2">
-      {(['Aman', 'Waspada', 'Siaga'] as const).map((s) => (
-        <span key={s} className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: WARNA[s].isi }} />
-          {s}
+    <div className="rounded-2xl border border-line bg-white/92 px-3.5 py-2.5 text-[12px] text-ink-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        {(['Aman', 'Waspada', 'Siaga'] as const).map((s) => (
+          <span key={s} className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: WARNA[s].isi }} />
+            {s}
+          </span>
+        ))}
+        <span className="flex items-center gap-1.5">
+          <span className="h-[3px] w-4 rounded-full bg-river" />
+          Sungai
         </span>
-      ))}
-      <span className="flex items-center gap-1.5">
-        <span className="h-[3px] w-4 rounded-full bg-river" />
-        Sungai Citarum
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="h-2.5 w-2.5 rounded-[3px] bg-[#7EC4E2]" />
-        Waduk
-      </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-[3px] bg-[#7EC4E2]" />
+          Waduk
+        </span>
+        {hujan && (
+          <span className="flex items-center gap-1.5">
+            <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden>
+              <path d="M4 1.5 2 10.5M8.5 1.5l-2 9M13 1.5l-2 9" stroke="#3A74A3" strokeWidth="1.3" strokeLinecap="round" />
+            </svg>
+            Hujan besok
+          </span>
+        )}
+      </div>
+      <div className="mt-1.5 text-[11.5px] text-muted">
+        Relief asli, tinggi dilebihkan {String(TINGGI_DILEBIHKAN).replace('.', ',')}×{petunjuk ? ` · ${petunjuk}` : ''}
+      </div>
     </div>
   )
 }
+
+const RUANG_AWAL: Ruang = { kiri: 0, kanan: 0, atas: 0, bawah: 0 }
 
 export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
   data: Prediksi
@@ -124,108 +140,185 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
 }) {
   const sentuh = useMedia('(pointer: coarse)')
   const sempit = useMedia('(max-width: 640px)')
+  const lebar = useMedia('(min-width: 1024px)')
   const kurangiGerak = useGerakDikurangi()
   const [webgl] = useState(adaWebGL)
-  const [wadahRef, dekat] = useTerlihat<HTMLDivElement>('200px')
-  const [wilayahRelief, setWilayahRelief] = useState<string[] | null>(null)
+  const [petaRef, diLayar] = useDiLayar<HTMLDivElement>('80px')
+  const kolomRef = useRef<HTMLDivElement>(null)
+  const bawahRef = useRef<HTMLDivElement>(null)
   const kompas = useRef<HTMLDivElement>(null)
+  const [siap, setSiap] = useState(false)
+  const [seluruhJabar, setSeluruhJabar] = useState(false)
+  const [ruang, setRuang] = useState<Ruang>(RUANG_AWAL)
   const onArah = useCallback((sudut: number) => {
     if (kompas.current) kompas.current.style.transform = `rotate(${sudut}rad)`
   }, [])
+  const onSiap = useCallback(() => setSiap(true), [])
+  const pilih = useCallback(
+    (nama: string) => {
+      setSeluruhJabar(false)
+      onPilih(nama)
+    },
+    [onPilih],
+  )
   const info = data.statusInfo[terpilih.tingkat]
   const br = useMemo(() => wilayah.filter((w) => w.bandungRaya), [wilayah])
-  const diLuarRelief = wilayahRelief !== null && !wilayahRelief.includes(terpilih.nama)
+
+  // Bagian maket yang tertutup teks dan kontrol; kamera membingkai wilayah di sisa ruang yang terbuka.
+  useLayoutEffect(() => {
+    const ukur = () => {
+      const peta = petaRef.current?.getBoundingClientRect()
+      if (!peta) return
+      const kolom = lebar ? kolomRef.current?.getBoundingClientRect() : undefined
+      const bawah = bawahRef.current?.getBoundingClientRect()
+      const baru: Ruang = {
+        kiri: kolom ? Math.max(0, Math.round(kolom.right - peta.left + 24)) : 0,
+        kanan: lebar ? 40 : 8,
+        atas: lebar ? 24 : 60,
+        bawah: bawah ? Math.max(0, Math.round(peta.bottom - bawah.top + (lebar ? 12 : 4))) : 0,
+      }
+      setRuang((l) => (l.kiri === baru.kiri && l.kanan === baru.kanan && l.atas === baru.atas && l.bawah === baru.bawah ? l : baru))
+    }
+    ukur()
+    const ro = new ResizeObserver(ukur)
+    for (const el of [petaRef.current, kolomRef.current, bawahRef.current]) if (el) ro.observe(el)
+    return () => ro.disconnect()
+  }, [lebar, petaRef])
 
   return (
-    <section id="peta" className="mx-auto max-w-[1240px] px-5 pb-16 pt-8 sm:px-8 lg:pt-12">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-6 [grid-template-areas:'kepala'_'pilih'_'peta'_'lanjut'] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_auto_1fr] lg:[grid-template-areas:'kepala_peta'_'pilih_peta'_'lanjut_peta']">
-        <div className="[grid-area:kepala]">
-          <p className="text-[14px] font-semibold text-sea-deep">Prakiraan untuk {tanggalPanjang(data.besok)}</p>
-          <h1 className="mt-3 text-[38px] font-extrabold leading-[1.04] text-ink sm:text-[50px]">
-            Risiko banjir besok di Bandung Raya
-          </h1>
-          <p className="mt-4 max-w-[34rem] text-[16px] leading-relaxed text-ink-2">
-            Skor dihitung dari hujan 14 hari terakhir, kelembapan tanah, dan riwayat banjir tiap kabupaten/kota di
-            Jawa Barat. Diperbarui otomatis setiap 3 jam.
-          </p>
-        </div>
-        <div className="[grid-area:pilih]">
-          <div>
-            <PilihWilayah id="pilih-hero" wilayah={wilayah} nilai={terpilih.nama} onUbah={onPilih} />
-          </div>
-          <div className="mt-4">
-            <StatusCard
-              status={terpilih.tingkat}
-              prob={terpilih.skor}
-              ambang={data.ambang}
-              label={`Status besok untuk ${terpilih.nama}`}
-              judul={info.judul}
-              saran={info.saran}
-              catatan={
-                laporan ? (
-                  <p className="mt-4 border-t border-ink/10 pt-4 text-[13px] leading-relaxed text-ink-2">
-                    Skor sudah memperhitungkan laporanmu bahwa hari ini ada banjir. Tanpa laporan itu skornya{' '}
-                    <span className="angka font-semibold">{skor(terpilih.prob)}</span> ({terpilih.status}).
-                  </p>
-                ) : null
-              }
-            />
-          </div>
-        </div>
-        <div className="[grid-area:peta]">
-          <div
-            ref={wadahRef}
-            className="relative h-[380px] overflow-hidden rounded-[28px] sm:rounded-[32px] border border-line bg-foam sm:h-[460px] lg:sticky lg:top-[88px] lg:h-[min(620px,calc(100svh-120px))]"
-          >
-            {webgl ? (
-              dekat && (
-                <Suspense fallback={<MemuatRelief />}>
+    <section id="peta" aria-label="Status risiko banjir besok dan maket 3D Jawa Barat">
+      <div className="relative grid grid-cols-[minmax(0,1fr)] lg:min-h-[max(660px,calc(100svh-64px))] lg:grid-cols-[minmax(32px,1fr)_minmax(0,1176px)_minmax(32px,1fr)] lg:grid-rows-[minmax(40px,1fr)_auto_auto_minmax(40px,1fr)]">
+        {/* Maket 3D: latar penuh di layar lebar, blok penuh selebar layar di ponsel */}
+        <div
+          ref={petaRef}
+          className="relative isolate h-[62svh] min-h-[420px] max-h-[680px] overflow-hidden bg-[#E6F0F2] [grid-row:2] lg:h-auto lg:max-h-none lg:min-h-0 lg:[grid-area:1/1/-1/-1]"
+        >
+          {webgl ? (
+            <>
+              <div className={`absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none ${siap ? 'opacity-100' : 'opacity-0'}`}>
+                <Suspense fallback={null}>
                   <Diorama
                     wilayah={wilayah}
                     terpilih={terpilih.nama}
-                    onPilih={onPilih}
+                    besok={data.besok}
+                    seluruhJabar={seluruhJabar}
+                    onPilih={pilih}
                     interaktif={!sentuh}
                     ringan={sentuh || sempit}
                     kurangiGerak={kurangiGerak}
+                    aktif={diLayar}
+                    ruang={ruang}
                     onArah={onArah}
-                    onSiap={setWilayahRelief}
+                    onSiap={onSiap}
                   />
                 </Suspense>
-              )
-            ) : (
-              <div className="flex h-full items-center justify-center p-8 text-center text-[14px] leading-relaxed text-muted">
-                Perangkat ini tidak mendukung WebGL, jadi maket 3D tidak bisa ditampilkan. Status tiap wilayah tetap
-                ada di panel ini dan di peta Jawa Barat di bawah.
               </div>
-            )}
-            <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3 sm:p-5">
-              <div className="rounded-2xl bg-white/92 px-3.5 py-2.5">
-                <div className="text-[14px] font-bold text-ink">Cekungan Bandung</div>
-                <div className="text-[12px] text-muted">
-                  <span className="hidden sm:inline">Relief asli dari data elevasi, tinggi</span>
-                  <span className="sm:hidden">Relief asli, tinggi</span> dilebihkan {String(TINGGI_DILEBIHKAN).replace('.', ',')}×
+              {!siap && (
+                <div className="absolute inset-0 flex items-center justify-center text-[13.5px] text-muted lg:pl-[40%]" role="status">
+                  Memuat maket 3D Jawa Barat…
                 </div>
-              </div>
-              <div className="pointer-events-auto">
-                <Kompas kompasRef={kompas} />
-              </div>
+              )}
+            </>
+          ) : (
+            <div className="flex h-full items-center justify-center p-8 text-center text-[14px] leading-relaxed text-muted lg:pl-[45%]">
+              Perangkat ini tidak mendukung WebGL, jadi maket 3D tidak bisa ditampilkan. Status tiap wilayah tetap ada di
+              panel dan di peta Jawa Barat di bawah.
             </div>
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3 sm:p-5">
-              <Legenda />
-              <div className="hidden rounded-xl bg-white/92 px-3 py-2 text-[12px] text-muted sm:block">
-                {sentuh ? 'Ketuk wilayah untuk memilih' : 'Seret untuk memutar, klik wilayah untuk memilih'}
-              </div>
+          )}
+
+          {/* Peralihan lembut ke latar halaman: kiri untuk teks di layar lebar, atas di ponsel */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 left-0 hidden lg:block"
+            style={{
+              width: ruang.kiri + 220,
+              background:
+                'linear-gradient(90deg, rgba(245,249,250,0.96) 0%, rgba(245,249,250,0.9) calc(100% - 300px), rgba(245,249,250,0) 100%)',
+            }}
+          />
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-mist to-transparent lg:hidden" />
+
+          <div className="pointer-events-none absolute right-0 top-0 z-10 p-3 sm:p-5">
+            <div className="pointer-events-auto">
+              <Kompas kompasRef={kompas} />
             </div>
-            {diLuarRelief && (
-              <div className="pointer-events-none absolute inset-x-0 top-[84px] flex justify-center px-4">
-                <div className="rounded-xl bg-ink px-3.5 py-2 text-center text-[12.5px] text-white">
-                  {terpilih.nama} berada di luar maket ini. Lihat lokasinya di peta Jawa Barat.
-                </div>
-              </div>
-            )}
+          </div>
+          <div
+            ref={bawahRef}
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-start gap-2 p-3 sm:p-5 lg:left-auto lg:items-end lg:p-6"
+          >
+            <div role="group" aria-label="Cakupan maket" className="pointer-events-auto flex rounded-2xl border border-line bg-white/95 p-1 text-[13px] font-semibold">
+              <button
+                type="button"
+                aria-pressed={!seluruhJabar}
+                onClick={() => setSeluruhJabar(false)}
+                className={`h-9 rounded-xl px-3.5 transition ${!seluruhJabar ? 'bg-ink text-white' : 'text-ink-2 hover:bg-mist'}`}
+              >
+                {namaPendek(terpilih.nama)}
+              </button>
+              <button
+                type="button"
+                aria-pressed={seluruhJabar}
+                onClick={() => setSeluruhJabar(true)}
+                className={`h-9 rounded-xl px-3.5 transition ${seluruhJabar ? 'bg-ink text-white' : 'text-ink-2 hover:bg-mist'}`}
+              >
+                Seluruh Jawa Barat
+              </button>
+            </div>
+            <div className="pointer-events-auto hidden lg:block">
+              <Legenda hujan={!kurangiGerak} petunjuk={sentuh ? 'Ketuk wilayah untuk memilih' : 'Seret untuk memutar, klik wilayah untuk memilih'} />
+            </div>
           </div>
         </div>
-        <div className="[grid-area:lanjut]">
+
+        {/* Di layar sempit legenda turun ke bawah maket supaya peta tidak tertutup */}
+        <div className="px-5 pt-3 [grid-row:3] sm:px-8 lg:hidden">
+          <Legenda hujan={!kurangiGerak} petunjuk={sempit ? null : 'Ketuk wilayah untuk memilih'} />
+        </div>
+
+        {/* Judul */}
+        <div className="relative z-10 px-5 pb-6 pt-7 [grid-row:1] sm:px-8 lg:px-0 lg:pb-0 lg:pt-0 lg:[grid-area:2/2]">
+          <div ref={kolomRef} className="lg:w-[440px] xl:w-[460px]">
+            <p className="text-[14px] font-semibold text-sea-deep">Prakiraan untuk {tanggalPanjang(data.besok)}</p>
+            <h1 className="mt-3 text-[34px] font-extrabold leading-[1.04] text-ink sm:text-[46px] lg:text-[50px]">
+              Risiko banjir besok di Bandung Raya
+            </h1>
+            <p className="mt-4 max-w-[34rem] text-[15.5px] leading-relaxed text-ink-2 sm:text-[16px]">
+              Skor dihitung dari hujan 14 hari terakhir, kelembapan tanah, dan riwayat banjir tiap kabupaten/kota di Jawa
+              Barat. Diperbarui otomatis setiap 3 jam.
+            </p>
+          </div>
+        </div>
+
+        {/* Pilihan wilayah dan status */}
+        <div className="relative z-10 px-5 pt-6 [grid-row:4] sm:px-8 lg:px-0 lg:pb-0 lg:pt-6 lg:[grid-area:3/2]">
+          <div className="lg:w-[440px] xl:w-[460px]">
+            <PilihWilayah id="pilih-hero" wilayah={wilayah} nilai={terpilih.nama} onUbah={pilih} />
+            <div className="mt-4">
+              <StatusCard
+                ringkas={lebar}
+                status={terpilih.tingkat}
+                prob={terpilih.skor}
+                ambang={data.ambang}
+                label={`Status besok untuk ${terpilih.nama}`}
+                judul={info.judul}
+                saran={info.saran}
+                catatan={
+                  laporan ? (
+                    <p className="mt-4 border-t border-ink/10 pt-4 text-[13px] leading-relaxed text-ink-2">
+                      Skor sudah memperhitungkan laporanmu bahwa hari ini ada banjir. Tanpa laporan itu skornya{' '}
+                      <span className="angka font-semibold">{skor(terpilih.prob)}</span> ({terpilih.status}).
+                    </p>
+                  ) : null
+                }
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-[1240px] px-5 pb-16 pt-6 sm:px-8 lg:pt-10">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <div>
             <Sakelar
               aktif={laporan}
@@ -233,47 +326,38 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
               judul={`Hari ini sudah ada banjir di ${namaPendek(terpilih.nama)}`}
               keterangan="Model memakai laporan banjir terkini sebagai petunjuk kuat. Nyalakan hanya jika kamu melihat atau menerima kabar banjir hari ini."
             />
+            <div className="mt-6">
+              <Bagikan w={terpilih} data={data} />
+            </div>
           </div>
-          <div className="mt-6">
-            <Bagikan w={terpilih} data={data} />
+          <div>
+            <h2 className="text-[15px] font-bold text-ink">Bandung Raya besok</h2>
+            <div className="mt-3 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2.5">
+              {br.map((w) => {
+                const aktif = w.nama === terpilih.nama
+                return (
+                  <button
+                    key={w.nama}
+                    type="button"
+                    onClick={() => pilih(w.nama)}
+                    aria-pressed={aktif}
+                    className={`rounded-2xl border p-4 text-left transition ${aktif ? 'border-ink bg-white' : 'border-line bg-white hover:border-sea/60'}`}
+                  >
+                    <div className="text-[13.5px] font-semibold text-ink-2">{namaPendek(w.nama)}</div>
+                    <div className="mt-2 flex items-baseline justify-between gap-2">
+                      <span className="flex items-center gap-2 text-[19px] font-extrabold" style={{ color: WARNA[w.tingkat].tinta }}>
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: WARNA[w.tingkat].isi }} />
+                        {w.tingkat}
+                      </span>
+                      <span className="angka text-[13px] font-semibold text-muted">skor {skor(w.skor)}</span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
           </div>
-        </div>
-      </div>
-
-      <div className="mt-10">
-        <h2 className="text-[15px] font-bold text-ink">Bandung Raya besok</h2>
-        <div className="mt-3 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2.5 lg:grid-cols-4">
-          {br.map((w) => {
-            const aktif = w.nama === terpilih.nama
-            return (
-              <button
-                key={w.nama}
-                type="button"
-                onClick={() => onPilih(w.nama)}
-                aria-pressed={aktif}
-                className={`rounded-2xl border p-4 text-left transition ${aktif ? 'border-ink bg-white' : 'border-line bg-white hover:border-sea/60'}`}
-              >
-                <div className="text-[13.5px] font-semibold text-ink-2">{namaPendek(w.nama)}</div>
-                <div className="mt-2 flex items-baseline justify-between gap-2">
-                  <span className="flex items-center gap-2 text-[19px] font-extrabold" style={{ color: WARNA[w.tingkat].tinta }}>
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: WARNA[w.tingkat].isi }} />
-                    {w.tingkat}
-                  </span>
-                  <span className="angka text-[13px] font-semibold text-muted">skor {skor(w.skor)}</span>
-                </div>
-              </button>
-            )
-          })}
         </div>
       </div>
     </section>
-  )
-}
-
-function MemuatRelief() {
-  return (
-    <div className="flex h-full items-center justify-center text-[13.5px] text-muted" role="status">
-      Memuat maket 3D Cekungan Bandung…
-    </div>
   )
 }

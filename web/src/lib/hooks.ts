@@ -50,3 +50,17 @@ export function useLebar<T extends Element>(awal = 640) {
   }, [])
   return [ref, lebar] as const
 }
+
+/** true selama elemen berada di layar (berubah lagi saat digulir keluar). */
+export function useDiLayar<T extends Element>(rootMargin = '0px') {
+  const ref = useRef<T>(null)
+  const [diLayar, setDiLayar] = useState(true)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !('IntersectionObserver' in window)) return
+    const io = new IntersectionObserver(([e]) => setDiLayar(e.isIntersecting), { rootMargin })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [rootMargin])
+  return [ref, diLayar] as const
+}
