@@ -431,7 +431,8 @@ function SimulasiGenangan() {
                     <Genangan
                       muka={air.muka}
                       ringan={sentuh || sempit}
-                      interaktif={!sentuh}
+                      interaktif
+                      sentuh={sentuh}
                       ruang={RUANG_NOL}
                       onSiap={onSiap}
                       onArah={onArah}
@@ -444,11 +445,9 @@ function SimulasiGenangan() {
                   Memuat maket Cekungan Bandung…
                 </div>
               )}
-              {!sentuh && (
-                <div className="absolute right-4 top-4">
-                  <Kompas kompasRef={kompas} />
-                </div>
-              )}
+              <div className="absolute right-4 top-4">
+                <Kompas kompasRef={kompas} />
+              </div>
             </>
           ) : (
             <div className="flex h-full items-center justify-center p-8 text-center text-[14px] text-muted">
@@ -458,7 +457,7 @@ function SimulasiGenangan() {
           )}
         </div>
         <div className="border-t border-line px-5 py-3.5">
-          <Legenda petunjuk={sentuh ? null : 'Seret untuk memutar'} />
+          <Legenda petunjuk={sentuh ? 'Usap ke samping untuk memutar' : 'Seret untuk memutar'} />
         </div>
       </div>
 

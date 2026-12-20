@@ -11,6 +11,7 @@ import data from '../../data/genangan.json'
 import { useLebar } from '../../lib/hooks'
 import { bahanBayangan, bahanDinding, bahanMedan, teksturGenang, teksturIndeks, teksturPalet, warnaMentah } from './bahan'
 import { aturGeser, jarakPas, type Ruang } from './Kamera'
+import { useGeserSentuh } from './sentuhan'
 import { bangunDindingBalok, bangunMedan, potongGrid } from './medan'
 import { buatProyeksi, dalamKotak, EXAG, muatPeta, rapatkan, WADUK, type Kotak, type Peta } from './peta'
 
@@ -175,13 +176,15 @@ export type PropsGenangan = {
   muka: number
   ringan: boolean
   interaktif: boolean
+  /** layar sentuh: usap mendatar memutar maket, usap tegak tetap menggulir halaman */
+  sentuh?: boolean
   /** ruang di tepi kanvas yang tertutup legenda; maket dibingkai di sisa ruang */
   ruang: Ruang
   onSiap?: () => void
   onArah?: (sudut: number) => void
 }
 
-function Adegan({ peta, genang, muka, ringan, interaktif, ruang, onSiap, onArah, pin, el }: PropsGenangan & {
+function Adegan({ peta, genang, muka, ringan, interaktif, sentuh = false, ruang, onSiap, onArah, pin, el }: PropsGenangan & {
   peta: Peta
   genang: Uint8Array
   pin: Pin[]
@@ -338,6 +341,8 @@ function Adegan({ peta, genang, muka, ringan, interaktif, ruang, onSiap, onArah,
     invalidate()
   }, [camera, size.width, size.height, ruang, kotak, sasaran, onArah, invalidate])
 
+  useGeserSentuh(kontrol, sentuh || !interaktif)
+
   useEffect(() => {
     const id = requestAnimationFrame(() => onSiap?.())
     return () => cancelAnimationFrame(id)
@@ -442,7 +447,7 @@ export default function Genangan(props: PropsGenangan) {
         dpr={[1, props.ringan ? 1.5 : 2]}
         camera={{ fov: 30, near: 2, far: 2000, position: [0, 200, 200] }}
         gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-        style={{ touchAction: props.interaktif ? 'none' : 'pan-y' }}
+        style={{ touchAction: props.interaktif && !props.sentuh ? 'none' : 'pan-y' }}
       >
         {isi && <Adegan peta={isi.peta} genang={isi.genang} pin={pin} el={el} {...props} />}
       </Canvas>

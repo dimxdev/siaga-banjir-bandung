@@ -16,6 +16,7 @@ import { bahanDinding, bahanMedan, buatCahayaAdegan, teksturBayang, teksturIndek
 import { gabungSampler, hitungBayangan, pengambilTinggi, sudutAntara, type Lembar } from './bayangan'
 import { Hujan } from './Hujan'
 import { jarakPas, Kamera, type Kondisi, type Pandang, type Ruang } from './Kamera'
+import { useGeserSentuh } from './sentuhan'
 import { kecamatanDi, muatKecamatan, type DataKecamatan, type ModePeta } from './kecamatan'
 import { LabelKecamatan, type LabelKec } from './LabelKecamatan'
 import { bangunKeping, bangunMedan, dalamMedan, tembakMedan, wilayahDiTitik, type Medan } from './medan'
@@ -588,14 +589,7 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
     onSiap?.()
   }, [onSiap])
 
-  // OrbitControls memasang touch-action: none setiap kali tersambung, dan sambungannya pindah dari canvas ke
-  // wadahnya begitu sumber event siap. Di layar sentuh itu membuat halaman tidak bisa digulir dari atas maket,
-  // jadi dikembalikan ke pan-y sesudah setiap sambungan: gerak tegak untuk browser, gerak mendatar untuk memutar.
-  const sambungan = useThree((s) => s.events.connected)
-  useEffect(() => {
-    const el = kontrol.current?.domElement
-    if (el) el.style.touchAction = interaktif && !sentuh ? 'none' : 'pan-y'
-  }, [interaktif, sentuh, sambungan])
+  useGeserSentuh(kontrol, sentuh || !interaktif)
 
   // --- per bingkai: kabut, kilau air, aliran sungai, jarak pandang
   useFrame((s, dt) => {
