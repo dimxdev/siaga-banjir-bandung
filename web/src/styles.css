@@ -119,6 +119,21 @@
     outline-offset: 1px;
   }
 
+  /* Varian penggeser muka air: jalur terisi berwarna sungai. */
+  .geser-air::-webkit-slider-runnable-track {
+    background: linear-gradient(to right, var(--color-river) var(--isi, 50%), var(--color-line) var(--isi, 50%));
+  }
+  .geser-air::-moz-range-progress {
+    background: var(--color-river);
+  }
+  /* Dipisah: peramban membuang seluruh aturan bila satu pemilih vendor di dalamnya tidak dikenal. */
+  .geser-air::-webkit-slider-thumb {
+    border-color: var(--color-river);
+  }
+  .geser-air::-moz-range-thumb {
+    border-color: var(--color-river);
+  }
+
   .muncul {
     opacity: 0;
     transform: translateY(14px);

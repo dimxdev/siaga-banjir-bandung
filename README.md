@@ -18,6 +18,7 @@ Situs statis React + TypeScript + Tailwind CSS + React Three Fiber, diterbitkan 
 
 - **Maket 3D Jawa Barat layar penuh** dari data elevasi asli: seluruh provinsi beresolusi ±650 m dengan Cekungan Bandung ±290 m di tengahnya, diwarnai status risiko besok. Kamera turun dari atas Jawa Barat ke wilayah pilihan, dan wilayah itu terangkat dari peta.
 - **Hujan dan sungai yang hidup**: kerapatan butiran hujan mengikuti prakiraan hujan besok tiap kabupaten/kota; Citarum, Cimanuk, Citanduy, Ciliwung, dan Cisadane mengalir searah arus aslinya ke laut (data OpenStreetMap); empat waduk besar ikut ditampilkan. Animasi berhenti saat maket tidak terlihat atau bila perangkat meminta gerak dikurangi.
+- **Simulasi genangan Cekungan Bandung**: penggeser muka air 658–725 m dpl menaikkan air di maket 3D dasar cekungan dan menunjukkan daerah yang terendam lebih dulu (Baleendah, Bojongsoang, dan Dayeuhkolot mulai 663–665 m). Genangan dihitung dengan *priority-flood* dari elevasi ±76 m, dengan celah Curug Jompong dianggap tertutup (`scripts/siapkan_genangan.py`). Batas atas 725 m adalah paras tertinggi Danau Bandung Purba. Ini ilustrasi ketinggian, bukan prakiraan genangan.
 - **Simulator di browser**: Random Forest 400 pohon diekspor ke berkas biner 2,2 MB (`scripts/ekspor_model_web.py`) dan dijalankan dengan TypeScript. Tes Vitest memastikan skornya identik dengan scikit-learn pada 500 skenario acak (selisih < 0,000001).
 - **Penjelasan skor**: kontribusi tiap faktor dihitung dari jalur keputusan pohon (metode Saabas), sehingga pengguna melihat faktor apa yang menaikkan atau menurunkan risiko.
 - **Pembaruan otomatis**: GitHub Actions (`.github/workflows/situs.yml`) menjalankan `scripts/prediksi_batch.py` setiap 3 jam, menguji paritas model, membangun situs, lalu menerbitkannya.
@@ -49,6 +50,7 @@ siaga_inti.py                pipeline bersama: ambil cuaca, hitung fitur, predik
 scripts/prediksi_batch.py    prakiraan 27 wilayah ke web/public/data/prediksi.json
 scripts/ekspor_model_web.py  ekspor model ke biner untuk browser + kasus uji paritas
 scripts/siapkan_peta_web.py  relief, batas wilayah, sungai, dan waduk untuk situs
+scripts/siapkan_genangan.py  simulasi genangan Cekungan Bandung untuk situs
 scripts/buat_og.py           gambar pratinjau tautan situs
 web/                         situs 3D (React, Three.js, Tailwind)
 data/raw/                    data mentah
@@ -74,7 +76,8 @@ npm run dev
 ## Sumber data
 - Saputra dkk., *Flood Event and Daily Rainfall Data Records across West Java 2020–2025*, Mendeley Data (d7j3s64vvr, v4), CC BY 4.0. Data asli dari DIBI BNPB & BPBD Jawa Barat.
 - Open-Meteo: Historical Weather API (ERA5) untuk pelatihan dan Forecast API untuk aplikasi, CC BY 4.0.
-- Elevasi SRTM melalui Terrain Tiles (Mapzen, AWS Open Data); sungai dan waduk © kontributor OpenStreetMap (ODbL); batas kabupaten/kota dari geoBoundaries (CC BY 3.0 IGO).
+- Elevasi SRTM melalui Terrain Tiles (Mapzen, AWS Open Data); sungai, waduk, dan titik tempat © kontributor OpenStreetMap (ODbL); batas kabupaten/kota dari geoBoundaries (CC BY 3.0 IGO).
+- Paras tertinggi Danau Bandung Purba (±725 m dpl): T. Bachtiar, majalah Geomagz, Badan Geologi (2011).
 
 ## Keterbatasan
 Aplikasi ini adalah alat bantu kewaspadaan, bukan peringatan resmi. Ikuti selalu informasi BMKG dan BPBD. Model hanya memakai data cuaca, tanpa tinggi muka air sungai dan kondisi drainase, sehingga peringatan palsu masih cukup sering.

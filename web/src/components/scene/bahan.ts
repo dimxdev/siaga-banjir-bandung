@@ -60,6 +60,8 @@ const fragmentMedan = /* glsl */ `
   uniform vec4 uWarnaTetap;
   uniform float uPudar;
   uniform vec3 uLatar;
+  uniform sampler2D uGenang;
+  uniform vec3 uAir;
   varying vec3 vN;
   varying vec2 vUv;
   varying float vY;
@@ -112,6 +114,19 @@ const fragmentMedan = /* glsl */ `
     warna *= 0.78 + 0.22 * min(terang, 1.0) + 0.6 * max(terang - 1.0, 0.0);
     warna = mix(warna, bayang, clamp(1.0 - terang, 0.0, 0.5) * 0.85);
 
+    // Simulasi genangan: air dianggap rata di muka uAir.x (m), hanya di titik yang tersambung ke dasar cekungan.
+    // uGenang menyimpan muka air terendah yang membuat tiap titik terendam (uAir.y + kode * uAir.z).
+    float basah = 0.0;
+    float dalamAir = 0.0;
+    float fwD = 1.0;
+    if (uAir.x > 0.0) {
+      float muka = uAir.y + texture2D(uGenang, vUv).r * 255.0 * uAir.z;
+      float fwM = max(fwidth(muka), 0.05);
+      dalamAir = uAir.x - vY / ${EXAG.toFixed(6)};
+      fwD = max(fwidth(dalamAir), 0.02);
+      basah = (1.0 - smoothstep(-fwM, fwM, muka - uAir.x)) * smoothstep(-0.5 * fwD, fwD, dalamAir);
+    }
+
     // Kontur 100 m memudar di lereng curam dan dari jauh; kontur 500 m bertahan lebih lama.
     float h = vY / uKontur;
     float fw = fwidth(h);
@@ -119,7 +134,7 @@ const fragmentMedan = /* glsl */ `
     float h5 = h / 5.0;
     float fw5 = fwidth(h5);
     float utama = (1.0 - smoothstep(0.0, fw5 * 1.5, abs(fract(h5 - 0.5) - 0.5))) * (1.0 - smoothstep(0.25, 0.5, fw5));
-    warna = mix(warna, bayang, max(garis * 0.17, utama * 0.3) * (1.0 - air));
+    warna = mix(warna, bayang, max(garis * 0.17, utama * 0.3) * (1.0 - air) * (1.0 - basah));
 
     if (air > 0.001) {
       vec3 keKamera = normalize(cameraPosition - vPos);
@@ -133,6 +148,18 @@ const fragmentMedan = /* glsl */ `
       cair = mix(cair, vec3(0.94, 0.98, 0.99), fresnel * 0.55);
       cair += kilau * 0.22;
       warna = mix(warna, cair, air);
+    }
+    if (basah > 0.001) {
+      // Satu rona biru, makin gelap makin dalam (skala log sampai 30 m). Permukaannya datar, jadi tanpa bayangan lereng.
+      float t = clamp(log(1.0 + max(dalamAir, 0.0)) / log(31.0), 0.0, 1.0);
+      vec3 cair = t < 0.5
+        ? mix(vec3(0.620, 0.831, 0.929), vec3(0.239, 0.580, 0.800), t * 2.0)
+        : mix(vec3(0.239, 0.580, 0.800), vec3(0.071, 0.329, 0.549), t * 2.0 - 1.0);
+      vec3 keKamera = normalize(cameraPosition - vPos);
+      cair = mix(cair, vec3(0.94, 0.98, 0.99), pow(1.0 - clamp(keKamera.y, 0.0, 1.0), 3.0) * 0.3);
+      // Garis tepi air setebal dua-tiga piksel supaya batas genangan terbaca di atas medan yang terang.
+      cair = mix(cair, vec3(0.96, 0.99, 1.0), (1.0 - smoothstep(0.0, fwD * 2.5, dalamAir)) * 0.55);
+      warna = mix(warna, cair, basah);
     }
     if (uPudar > 0.0) {
       // Tepi grid memudar ke warna latar supaya peta tidak terlihat seperti lembaran persegi.
@@ -153,6 +180,8 @@ export type OpsiMedan = {
   warnaTetap?: THREE.Vector4
   /** lebar pudar di tepi grid, dalam titik grid */
   pudar?: number
+  /** muka genang per titik grid (R8, filter linear) untuk simulasi naikkan air */
+  genang?: { tekstur: THREE.Texture; awal: number; langkah: number }
 }
 
 export function bahanMedan(o: OpsiMedan) {
@@ -169,6 +198,9 @@ export function bahanMedan(o: OpsiMedan) {
     uWarnaTetap: { value: o.warnaTetap ?? new THREE.Vector4(0, 0, 0, 0) },
     uPudar: { value: o.pudar ?? 0 },
     uLatar: { value: warnaMentah(WARNA_KABUT) },
+    uGenang: { value: o.genang?.tekstur ?? null },
+    // x: muka air (m), negatif berarti simulasi mati; y dan z: penerjemah kode tekstur ke meter
+    uAir: { value: new THREE.Vector3(-1, o.genang?.awal ?? 0, o.genang?.langkah ?? 1) },
   })
   return new THREE.ShaderMaterial({
     uniforms,
@@ -186,6 +218,17 @@ export function teksturIndeks(data: Uint8Array, w: number, h: number) {
   const t = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.UnsignedByteType)
   t.magFilter = THREE.NearestFilter
   t.minFilter = THREE.NearestFilter
+  t.generateMipmaps = false
+  t.unpackAlignment = 1
+  t.needsUpdate = true
+  return t
+}
+
+/** Tekstur muka genang (1 byte per titik grid) dengan filter linear supaya tepi air halus. */
+export function teksturGenang(data: Uint8Array, w: number, h: number) {
+  const t = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.UnsignedByteType)
+  t.magFilter = THREE.LinearFilter
+  t.minFilter = THREE.LinearFilter
   t.generateMipmaps = false
   t.unpackAlignment = 1
   t.needsUpdate = true
@@ -242,6 +285,33 @@ export function bahanDinding(warna: THREE.Color) {
     fragmentShader: fragmentDinding,
     fog: true,
     side: THREE.DoubleSide,
+  })
+}
+
+// ----------------------------------------------------------------------------- bayangan alas maket
+/** Bayangan lunak berbentuk persegi panjang di bawah balok maket; ukuran dalam km. */
+export function bahanBayangan(setengah: [number, number], kabur: number) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uSetengah: { value: new THREE.Vector2(...setengah) }, uKabur: { value: kabur } },
+    vertexShader: /* glsl */ `
+      varying vec2 vP;
+      void main() {
+        vP = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec2 uSetengah;
+      uniform float uKabur;
+      varying vec2 vP;
+      void main() {
+        vec2 q = abs(vP) - uSetengah;
+        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+        gl_FragColor = vec4(0.043, 0.122, 0.2, 0.2 * (1.0 - smoothstep(-uKabur * 0.35, uKabur, d)));
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
   })
 }
 

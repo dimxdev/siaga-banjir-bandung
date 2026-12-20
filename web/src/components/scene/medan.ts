@@ -324,3 +324,57 @@ export function wilayahDiTitik(maket: Grid, jabar: Grid, pr: Proyeksi, x: number
   const k = g.masker[j * g.w + i]
   return k === LAUT || k === WADUK ? -1 : k
 }
+
+/** Potongan grid pada titik grid i0..i1 dan j0..j1, ikut memotong data tambahan yang sejajar grid. */
+export function potongGrid(g: Grid, i0: number, i1: number, j0: number, j1: number, tambahan: Uint8Array) {
+  const w = i1 - i0 + 1
+  const h = j1 - j0 + 1
+  const elev = new Uint16Array(w * h)
+  const masker = new Uint8Array(w * h)
+  const lain = new Uint8Array(w * h)
+  for (let j = 0; j < h; j++) {
+    const a = (j0 + j) * g.w + i0
+    elev.set(g.elev.subarray(a, a + w), j * w)
+    masker.set(g.masker.subarray(a, a + w), j * w)
+    lain.set(tambahan.subarray(a, a + w), j * w)
+  }
+  const lon = (i: number) => g.bbox[0] + (i / (g.w - 1)) * (g.bbox[2] - g.bbox[0])
+  const lat = (j: number) => g.bbox[1] - (j / (g.h - 1)) * (g.bbox[1] - g.bbox[3])
+  const grid: Grid = { w, h, bbox: [lon(i0), lat(j0), lon(i1), lat(j1)], elev, masker }
+  return { grid, tambahan: lain }
+}
+
+/** Dinding tegak di keempat sisi medan sampai alas rata, untuk tampilan maket berbentuk balok. */
+export function bangunDindingBalok(m: Medan, alas: number) {
+  const pos = m.geo.getAttribute('position').array as Float32Array
+  const { kol, bar } = m
+  const sisi: [number[], [number, number, number]][] = [
+    [Array.from({ length: kol }, (_, i) => i), [0, 0, -1]],
+    [Array.from({ length: bar }, (_, j) => j * kol + kol - 1), [1, 0, 0]],
+    [Array.from({ length: kol }, (_, i) => (bar - 1) * kol + (kol - 1 - i)), [0, 0, 1]],
+    [Array.from({ length: bar }, (_, j) => (bar - 1 - j) * kol), [-1, 0, 0]],
+  ]
+  const p: number[] = []
+  const nrm: number[] = []
+  const bawah: number[] = []
+  const idx: number[] = []
+  for (const [titik, n] of sisi) {
+    const awal = p.length / 3
+    for (const v of titik) {
+      p.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2], pos[v * 3], alas, pos[v * 3 + 2])
+      nrm.push(...n, ...n)
+      bawah.push(0, 1)
+    }
+    for (let s = 0; s < titik.length - 1; s++) {
+      const a = awal + s * 2
+      idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3))
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3))
+  geo.setAttribute('aBawah', new THREE.Float32BufferAttribute(bawah, 1))
+  geo.setIndex(idx)
+  geo.computeBoundingSphere()
+  return geo
+}

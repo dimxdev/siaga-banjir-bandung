@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useDiLayar, useGerakDikurangi, useMedia } from '../lib/hooks'
+import { adaWebGL } from '../lib/webgl'
 import { namaPendek, skor, tanggalPanjang } from '../lib/format'
 import { TINGGI_DILEBIHKAN } from './scene/konstanta'
 import { WARNA } from '../lib/status'
@@ -9,14 +10,6 @@ import { Bagikan } from './Bagikan'
 import { StatusCard } from './StatusCard'
 
 const Diorama = lazy(() => import('./scene/Diorama'))
-
-function adaWebGL() {
-  try {
-    return !!document.createElement('canvas').getContext('webgl2')
-  } catch {
-    return false
-  }
-}
 
 export function PilihWilayah({ id, wilayah, nilai, onUbah, label = 'Pilih kabupaten/kota' }: {
   id: string
