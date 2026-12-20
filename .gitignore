@@ -10,6 +10,7 @@ __pycache__/
 .claude/
 *.pyc
 dist/
+dist-cf/
 data/raw/_cache_peta/
 
 # situs web: dependensi, hasil build, dan berkas yang dibuat ulang oleh GitHub Actions
