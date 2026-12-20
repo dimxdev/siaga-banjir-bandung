@@ -60,7 +60,7 @@ export type PropsDiorama = {
 }
 
 // ----------------------------------------------------------------------------- penanda
-function Pin({ dasar, tinggi, sisi, aktif, ringan, w, onPilih }: {
+function Pin({ dasar, tinggi, sisi, aktif, ringan, w, onPilih, batasKiri }: {
   dasar: Titik3
   tinggi: number
   sisi: 'tengah' | 'kiri' | 'kanan'
@@ -68,17 +68,50 @@ function Pin({ dasar, tinggi, sisi, aktif, ringan, w, onPilih }: {
   ringan: boolean
   w: WilayahAktif
   onPilih: (nama: string) => void
+  /** tepi kanan kolom teks di atas maket (px kanvas); label yang masuk ke sana disembunyikan */
+  batasKiri: number
 }) {
   const puncak: Titik3 = [dasar[0], dasar[1] + tinggi, dasar[2]]
   const nama = ringan ? NAMA_RINGKAS[w.nama] ?? namaPendek(w.nama) : namaPendek(w.nama)
+  const { invalidate } = useThree()
+  // Label yang jatuh di bawah kolom teks atau terpotong tepi kanvas memudar, supaya tidak menumpuk dengan teks.
+  const [tampak, setTampak] = useState(false)
+  const tampakRef = useRef<boolean | null>(null)
+  const lebarLabel = useRef(0)
+  const titik = useMemo(() => new THREE.Vector3(), [])
+  const pasangTombol = useCallback(
+    (el: HTMLButtonElement | null) => {
+      if (!el) return
+      const ro = new ResizeObserver(() => {
+        lebarLabel.current = el.offsetWidth
+        invalidate()
+      })
+      ro.observe(el)
+      return () => ro.disconnect()
+    },
+    [invalidate],
+  )
+  useFrame(({ camera, size }) => {
+    titik.set(puncak[0], puncak[1], puncak[2]).project(camera)
+    const x = (titik.x * 0.5 + 0.5) * size.width
+    const lebar = lebarLabel.current || 110
+    const kiri = x + (sisi === 'tengah' ? -lebar / 2 : sisi === 'kiri' ? -lebar - 6 : 6)
+    const ok = titik.z < 1 && kiri >= batasKiri && kiri + lebar <= size.width + 8
+    if (ok === tampakRef.current) return
+    tampakRef.current = ok
+    setTampak(ok)
+  })
   return (
     <group>
-      <Line points={[dasar, puncak]} color="#0B1F33" lineWidth={1.2} transparent opacity={aktif ? 0.85 : 0.45} />
+      <Line points={[dasar, puncak]} color="#0B1F33" lineWidth={1.2} transparent opacity={aktif ? 0.85 : 0.45} visible={tampak} />
       <Html position={puncak} zIndexRange={[30, 0]}>
         <button
+          ref={pasangTombol}
           type="button"
           onClick={() => onPilih(w.nama)}
-          style={{ transform: GESER_LABEL[sisi] }}
+          tabIndex={tampak ? 0 : -1}
+          aria-hidden={!tampak}
+          style={{ transform: GESER_LABEL[sisi], opacity: tampak ? 1 : 0, pointerEvents: tampak ? undefined : 'none' }}
           className={`flex items-center whitespace-nowrap rounded-full border font-semibold shadow-[0_2px_10px_rgba(11,31,51,0.12)] transition ${
             ringan ? 'gap-1.5 px-2.5 py-1 text-[11.5px]' : 'gap-2 px-3 py-1.5 text-[12.5px]'
           } ${aktif ? 'border-ink bg-ink text-white' : 'border-line bg-white/95 text-ink hover:border-ink'}`}
@@ -568,6 +601,7 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
               ringan={ringan}
               w={w}
               onPilih={onPilih}
+              batasKiri={ruang.kiri - 16}
             />
           </KepingWilayah>
         )
@@ -587,6 +621,7 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
               ringan={ringan}
               w={w}
               onPilih={onPilih}
+              batasKiri={ruang.kiri - 16}
             />
           ))}
 
