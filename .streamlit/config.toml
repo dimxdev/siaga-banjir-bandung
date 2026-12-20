@@ -12,3 +12,6 @@ showWidgetBorder = true
 
 [client]
 toolbarMode = "minimal"
+
+[server]
+enableStaticServing = true

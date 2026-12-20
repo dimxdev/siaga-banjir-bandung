@@ -2,8 +2,14 @@
 
 Kelompok Dataforge, DATASCAPE Academy 2026.
 Menjalankan secara lokal:  streamlit run app.py
+
+Tampilannya mengikuti situs web (https://siaga-banjir-bandung.pages.dev): warna, kartu status dengan papan duga,
+motif kontur, dan peta wilayah. Logika model ada di siaga_inti.py dan tidak bergantung pada tampilan.
 """
+import json
+import re
 from datetime import datetime, timedelta
+from pathlib import Path
 from urllib.parse import quote
 
 import altair as alt
@@ -16,68 +22,168 @@ import siaga_inti as inti
 from kartu_bagikan import buat_kartu
 from siaga_inti import BANDUNG_RAYA, BULAN, KABKOTA, STATUS, WIB, hitung_fitur, prediksi, tanggal_id
 
+ROOT = Path(__file__).resolve().parent
 APP_URL = "https://siaga-banjir-bandung.streamlit.app"
-WEB_URL = "https://dimxdev.github.io/siaga-banjir-bandung/"
+WEB_URL = "https://siaga-banjir-bandung.pages.dev/"
+KONTUR = "./app/static/kontur.svg"
+
+# Warna tulisan per status (lebih gelap dari warna isi supaya kontrasnya cukup), sama dengan situs web.
+TINTA = {"Aman": "#027A48", "Waspada": "#B54708", "Siaga": "#B42318"}
+
+LOGO = ('<svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" '
+        'fill="#0A8F9C"/><path d="M12 38c5 0 5-4 10-4s5 4 10 4 5-4 10-4 5 4 10 4" fill="none" stroke="#fff" '
+        'stroke-width="4.5" stroke-linecap="round"/><path d="M12 27c5 0 5-4 10-4s5 4 10 4 5-4 10-4 5 4 10 4" '
+        'fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="4.5" stroke-linecap="round"/></svg>')
 
 CSS = """
 <style>
-.block-container {padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1240px;}
+.block-container {padding-top: 1.4rem; padding-bottom: 0; max-width: 1240px;}
 header[data-testid="stHeader"] {background: transparent;}
-h1, h2, h3 {letter-spacing: -0.02em;}
-.topbar {display:flex; justify-content:space-between; align-items:flex-end; gap:16px;
-         padding-bottom:18px; border-bottom:1px solid #DDE8EC; margin-bottom:28px; flex-wrap:wrap;}
-.brand {font-size:1.55rem; font-weight:800; color:#0B1F33; letter-spacing:-0.03em; line-height:1.1;}
+h1, h2, h3, h4 {letter-spacing: -0.02em;}
+.angka {font-variant-numeric: tabular-nums;}
+
+/* motif kontur: SVG hitam polos sebagai mask, warnanya mengikuti latar */
+.motif {position:absolute; pointer-events:none; z-index:0;
+        -webkit-mask-image: url(KONTUR), radial-gradient(ellipse 85% 95% at 100% 0%, #000 30%, transparent 78%);
+        mask-image: url(KONTUR), radial-gradient(ellipse 85% 95% at 100% 0%, #000 30%, transparent 78%);
+        -webkit-mask-size: 175% auto, 100% 100%; mask-size: 175% auto, 100% 100%;
+        -webkit-mask-position: 62% 38%, 0 0; mask-position: 62% 38%, 0 0;
+        -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+        -webkit-mask-composite: source-in; mask-composite: intersect;}
+
+.topbar {position:relative; display:flex; justify-content:space-between; align-items:center; gap:16px;
+         padding-bottom:16px; border-bottom:1px solid #DDE8EC; margin-bottom:26px; flex-wrap:wrap;}
+.brand {display:flex; align-items:center; gap:10px; font-size:1.2rem; font-weight:800; color:#0B1F33;
+        letter-spacing:-0.02em;}
 .brand span {color:#0A8F9C;}
-.brand-sub {font-size:0.9rem; color:#4A6272; margin-top:4px;}
 .stamp {font-size:0.82rem; color:#4A6272; text-align:right; line-height:1.5;}
 .stamp b {color:#0B1F33;}
-.situs3d {display:block; margin:14px 0 4px; padding:14px 18px; border-radius:18px; background:#0B1F33;
-          color:#FFFFFF !important; text-decoration:none !important;}
+
+.kepala {position:relative; isolation:isolate; padding:6px 0 4px;}
+.kepala .motif {right:0; top:-10px; width:100%; height:330px; background:#0A8F9C; opacity:.2;
+    -webkit-mask-image: url(KONTUR), radial-gradient(ellipse 80% 100% at 100% 0%, #000 25%, transparent 75%),
+      linear-gradient(to bottom, transparent, #000 18%);
+    mask-image: url(KONTUR), radial-gradient(ellipse 80% 100% at 100% 0%, #000 25%, transparent 75%),
+      linear-gradient(to bottom, transparent, #000 18%);
+    -webkit-mask-size: 170% auto, 100% 100%, 100% 100%; mask-size: 170% auto, 100% 100%, 100% 100%;
+    -webkit-mask-position: 70% 35%, 0 0, 0 0; mask-position: 70% 35%, 0 0, 0 0;}
+.eyebrow {position:relative; font-size:0.9rem; font-weight:600; color:#07707A; margin-bottom:10px;}
+.hero-title {position:relative; font-size:3rem; font-weight:800; line-height:1.04; color:#0B1F33;
+             letter-spacing:-0.035em; margin:0 0 14px 0; max-width:620px;}
+.hero-lead {position:relative; font-size:1.02rem; color:#24394A; max-width:560px; line-height:1.6; margin-bottom:20px;}
+
+.situs3d {position:relative; display:flex; justify-content:space-between; align-items:center; gap:16px;
+          margin:22px 0 8px; padding:16px 20px; border-radius:20px; background:#0B1F33; overflow:hidden;
+          color:#FFFFFF !important; text-decoration:none !important; isolation:isolate;}
+.situs3d .motif {inset:0; background:#5CC8D2; opacity:.25;
+                 -webkit-mask-size:135% auto, 100% 100%; mask-size:135% auto, 100% 100%;}
 .situs3d:hover {background:#24394A;}
-.situs3d b {font-size:0.98rem; font-weight:700;}
-.situs3d span {display:block; font-size:0.84rem; color:rgba(255,255,255,0.75); margin-top:2px;}
-.eyebrow {font-size:0.85rem; font-weight:600; color:#0A8F9C; margin-bottom:6px;}
-.hero-title {font-size:2.5rem; font-weight:800; line-height:1.08; color:#0B1F33;
-             letter-spacing:-0.035em; margin:0 0 6px 0;}
-.hero-lead {font-size:1.02rem; color:#4A6272; max-width:560px; margin-bottom:14px;}
-.status-panel {border-radius:20px; padding:26px 28px; margin-top:4px;}
-.status-label {font-size:0.85rem; font-weight:600; opacity:0.9;}
-.status-word {font-size:3.1rem; font-weight:800; letter-spacing:-0.04em; line-height:1; margin:6px 0 4px;}
-.status-sub {font-size:1.05rem; font-weight:600; color:#0B1F33;}
-.status-advice {font-size:0.95rem; color:#24394A; margin-top:14px; line-height:1.55;}
-.scale {margin-top:20px;}
-.scale-track {position:relative; height:10px; border-radius:6px; overflow:hidden; display:flex;}
-.scale-marker {position:relative; height:0;}
-.scale-marker div {position:absolute; top:-17px; width:4px; height:24px; background:#0B1F33;
-                   border-radius:2px; transform:translateX(-2px);}
-.scale-legend {display:flex; justify-content:space-between; font-size:0.75rem; color:#4A6272; margin-top:10px;}
-.factor-grid {display:grid; grid-template-columns:1fr 1fr; gap:12px;}
-.factor {background:#FFFFFF; border:1px solid #DDE8EC; border-radius:14px; padding:14px 16px;}
-.factor-k {font-size:0.78rem; color:#4A6272;}
-.factor-v {font-size:1.45rem; font-weight:700; color:#0B1F33; letter-spacing:-0.02em;}
-.factor-v small {font-size:0.8rem; font-weight:500; color:#4A6272;}
-.section-title {font-size:1.35rem; font-weight:800; color:#0B1F33; margin:40px 0 4px; letter-spacing:-0.02em;}
-.section-lead {font-size:0.92rem; color:#4A6272; margin-bottom:16px;}
-.region {background:#FFFFFF; border:1px solid #DDE8EC; border-radius:16px; padding:16px 18px; height:100%;}
-.region-name {font-size:0.85rem; color:#4A6272; font-weight:500;}
-.region-status {font-size:1.35rem; font-weight:800; margin-top:2px; letter-spacing:-0.02em;}
-.region-meta {font-size:0.8rem; color:#4A6272; margin-top:6px;}
-.dot {display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; vertical-align:middle;}
+.situs3d .motif {display:block;}
+.situs3d span {position:relative; display:block;}
+.situs3d b {position:relative; display:block; font-size:1rem; font-weight:700;}
+.situs3d small {position:relative; display:block; font-size:0.85rem; color:rgba(255,255,255,0.72); margin-top:2px;}
+.situs3d i {position:relative; font-style:normal; font-weight:700; font-size:0.85rem; white-space:nowrap;
+            background:#FFFFFF; color:#0B1F33; padding:8px 14px; border-radius:999px;}
+
+/* kartu status: sama dengan situs web */
+.kartu {border-radius:28px; padding:26px 28px; border:1px solid; margin-top:10px;}
+.kartu-atas {display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:12px;}
+.kartu-label {font-size:0.82rem; font-weight:600;}
+.kartu-status {font-size:3.6rem; font-weight:800; line-height:1; letter-spacing:-0.045em; margin-top:6px;}
+.kartu-judul {font-size:1.06rem; font-weight:600; color:#0B1F33; margin-top:8px;}
+.kartu-skor {font-size:0.8rem; color:#24394A; line-height:1.6; margin-top:10px;}
+.kartu-skor b {color:#0B1F33;}
+.kartu-duga {grid-column:2; grid-row:1 / span 2;}
+.kartu-bawah {margin-top:16px; padding-top:16px; border-top:1px solid rgba(11,31,51,.1);}
+.kartu-bawah h4 {font-size:0.86rem; font-weight:700; color:#0B1F33; margin:0 0 10px 0; padding:0;}
+.kartu-bawah ol {list-style:none; padding:0; margin:0;}
+.kartu-bawah li {display:flex; gap:10px; font-size:0.86rem; line-height:1.4; color:#24394A; margin:0 0 7px 0;}
+.kartu-bawah li span {flex-shrink:0; display:flex; align-items:center; justify-content:center; width:18px; height:18px;
+                      border-radius:50%; color:#FFFFFF; font-size:0.7rem; font-weight:700; margin-top:1px;}
+.kartu-bawah p {font-size:0.94rem; color:#24394A; line-height:1.6; margin:0;}
+.duga {display:flex; height:164px;}
+.duga-angka {position:relative; width:44px;}
+.duga-angka span {position:absolute; right:6px; transform:translateY(50%); background:#0B1F33; color:#FFFFFF;
+                  font-size:0.75rem; font-weight:700; line-height:1; padding:3px 7px; border-radius:999px;}
+.duga-papan {position:relative; width:40px; overflow:hidden; border-radius:7px; border:1px solid rgba(11,31,51,.15);
+             background:#FFFFFF;}
+.duga-papan svg {position:absolute; inset:0; width:100%; height:100%;}
+.duga-air {position:absolute; left:0; right:0; bottom:0; background:rgba(29,127,184,.25); border-top:2px solid #1D7FB8;}
+.duga-zona {position:absolute; right:0; width:4px;}
+.duga-garis {position:absolute; left:0; right:0; border-top:1px dashed rgba(11,31,51,.45);}
+.duga-teks {position:relative; width:58px;}
+.duga-teks span {position:absolute; left:8px; transform:translateY(50%); font-size:0.72rem; line-height:1;}
+
+.factor-grid {display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+.factor {background:#FFFFFF; border:1px solid #DDE8EC; border-radius:18px; padding:15px 17px;}
+.factor-k {font-size:0.78rem; font-weight:500; color:#4A6272;}
+.factor-v {font-size:1.45rem; font-weight:800; color:#0B1F33; letter-spacing:-0.02em; margin-top:2px;}
+.factor-v small {font-size:0.8rem; font-weight:500; color:#4A6272; letter-spacing:0;}
+
+.section-title {font-size:1.7rem; font-weight:800; color:#0B1F33; margin:52px 0 6px; letter-spacing:-0.03em;}
+.section-lead {font-size:0.95rem; color:#4A6272; margin-bottom:18px; max-width:640px; line-height:1.55;}
+.region {background:#FFFFFF; border:1px solid #DDE8EC; border-radius:18px; padding:16px; height:100%;}
+.region.aktif {border-color:#0B1F33;}
+.region-name {font-size:0.86rem; color:#24394A; font-weight:600;}
+.region-baris {display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-top:8px;}
+.region-status {font-size:1.2rem; font-weight:800; letter-spacing:-0.02em;}
+.region-skor {font-size:0.82rem; color:#4A6272; font-weight:600;}
+.dot {display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; vertical-align:middle;}
 .rank-row {display:flex; justify-content:space-between; align-items:center; padding:9px 2px;
-           border-bottom:1px solid #EAF1F3; font-size:0.9rem;}
+           border-bottom:1px solid #EAF1F3; font-size:0.9rem; color:#24394A;}
 .rank-row:last-child {border-bottom:none;}
-.rank-score {font-variant-numeric: tabular-nums; color:#4A6272; font-size:0.85rem;}
-.share-title {font-size:0.9rem; font-weight:700; margin:20px 0 8px;}
-.note {font-size:0.8rem; color:#4A6272; line-height:1.55; margin-top:6px;}
-.footer {margin-top:48px; padding-top:18px; border-top:1px solid #DDE8EC; font-size:0.8rem;
-         color:#4A6272; line-height:1.6;}
-div[data-testid="stTabs"] button p {font-weight:600; font-size:0.95rem;}
+.rank-score {font-variant-numeric: tabular-nums; color:#4A6272; font-size:0.85rem; font-weight:600;}
+.legenda {display:flex; flex-wrap:wrap; gap:6px 16px; font-size:0.78rem; color:#24394A; margin-top:10px;}
+.legenda span {display:flex; align-items:center; gap:6px;}
+.legenda i {display:inline-block; width:10px; height:10px; border-radius:3px;}
+.share-title {font-size:0.9rem; font-weight:700; color:#0B1F33; margin:22px 0 8px;}
+.note {font-size:0.8rem; color:#4A6272; line-height:1.55; margin-top:8px;}
+
+.footer {position:relative; isolation:isolate; overflow:hidden; width:100vw; margin:64px 0 0 calc(50% - 50vw);
+         padding:36px max(24px, calc(50vw - 600px)) 40px;
+         background:#0B1F33; color:rgba(255,255,255,.7); font-size:0.82rem; line-height:1.65;}
+.footer .motif {inset:0 0 0 auto; width:72%; background:#5CC8D2; opacity:.2;
+                -webkit-mask-image: url(KONTUR), radial-gradient(ellipse 75% 130% at 100% 50%, #000 25%, transparent 80%);
+                mask-image: url(KONTUR), radial-gradient(ellipse 75% 130% at 100% 50%, #000 25%, transparent 80%);
+                -webkit-mask-size:135% auto, 100% 100%; mask-size:135% auto, 100% 100%;
+                -webkit-mask-position:45% 55%, 0 0; mask-position:45% 55%, 0 0;}
+.footer-isi {position:relative; max-width:1240px;}
+.footer b {color:#FFFFFF;}
+.footer .brand {color:#FFFFFF; margin-bottom:12px;}
+.footer .brand span {color:#5CC8D2;}
+.footer small {display:block; margin-top:14px; color:rgba(255,255,255,.5); font-size:0.76rem;}
+
+/* tab seperti tombol segmen di situs web */
+.stTabs [role="tablist"] {gap:4px; background:#FFFFFF; border:1px solid #DDE8EC; border-radius:16px; padding:4px;
+    width:fit-content; max-width:100%; box-shadow:none;}
+.stTabs [role="tablist"]::before, .stTabs [role="tablist"]::after {display:none;}
+.stTabs [data-testid="stTab"] {height:38px; padding:0 16px; border-radius:12px; border:none; color:#24394A;
+    display:flex; align-items:center; box-shadow:none;}
+.stTabs [data-testid="stTab"]::before, .stTabs [data-testid="stTab"]::after,
+.stTabs .react-aria-SelectionIndicator {display:none;}
+.stTabs [data-testid="stTab"]:hover {background:#F5F9FA;}
+.stTabs [data-testid="stTab"][aria-selected="true"] {background:#0B1F33;}
+.stTabs [data-testid="stTab"] p {font-weight:600; font-size:0.92rem; color:inherit;}
+.stTabs [data-testid="stTab"][aria-selected="true"] p {color:#FFFFFF;}
+.stSelectbox [role="group"], .stMultiSelect [role="group"] {border-radius:16px; min-height:48px; background:#FFFFFF;}
+div[data-testid="stForm"] {border-radius:24px; background:#FFFFFF;}
+div[data-testid="stExpander"] details {border-radius:16px; background:#FFFFFF;}
+.stDownloadButton button, .stLinkButton a {border-radius:14px; min-height:44px; font-weight:600;}
+
 @media (max-width: 640px) {
-  .hero-title {font-size:1.9rem;}
-  .status-word {font-size:2.4rem;}
+  .hero-title {font-size:2.1rem;}
+  .kartu {padding:22px 20px;}
+  .kartu-status {font-size:3rem;}
+  .kartu-atas > div:first-child {grid-column:1 / span 2;}
+  .kartu-duga {grid-column:2; grid-row:2; margin-top:12px;}
+  .factor-grid {grid-template-columns:1fr;}
+  .situs3d {flex-direction:column; align-items:flex-start;}
+  .stamp {text-align:left;}
+  .stTabs [data-testid="stTab"] {padding:0 11px;}
+  .stTabs [data-testid="stTab"] p {font-size:0.86rem;}
 }
 </style>
-"""
+""".replace("KONTUR", KONTUR)
 
 
 # ----------------------------------------------------------------------------- data & model
@@ -91,30 +197,83 @@ def ambil_cuaca():
     return inti.ambil_cuaca()
 
 
+@st.cache_data
+def muat_batas():
+    return json.loads((ROOT / "assets" / "jabar_kabkota.geojson").read_text(encoding="utf-8"))
+
+
 # ----------------------------------------------------------------------------- komponen tampilan
 def html(s):
-    st.markdown(s, unsafe_allow_html=True)
+    # Baris diratakan kiri supaya Markdown tidak membaca HTML berindentasi sebagai blok kode.
+    st.markdown("\n".join(b.strip() for b in s.splitlines() if b.strip()), unsafe_allow_html=True)
+
+
+def skor(x):
+    return f"{x:.2f}".replace(".", ",")
+
+
+def desimal(x, digit=1):
+    return f"{x:.{digit}f}".replace(".", ",")
+
+
+def pecah_langkah(saran):
+    """"A, b, dan c." menjadi daftar langkah; saran berupa kalimat penjelasan (Aman) tetap paragraf."""
+    if re.search(r"\.\s", saran):
+        return None
+    bagian = [t[0].upper() + t[1:] for t in re.split(r",\s*(?:dan\s+)?", saran.rstrip("."))]
+    return bagian if len(bagian) > 1 else None
+
+
+# Tanda "E" bergantian kiri-kanan seperti papan duga air di pos pantau sungai; satu tanda = 0,1 skor.
+TANDA_E = "".join(
+    f'<g fill="{"#24394A" if k % 2 == 0 else "#4A6272"}" fill-opacity=".55">'
+    f'<rect x="{6 if k % 2 == 0 else 26}" y="{200 - (k + 1) * 20}" width="4" height="20"/>'
+    + "".join(f'<rect x="{6 if k % 2 == 0 else 16}" y="{200 - (k + 1) * 20 + d}" width="14" height="2.6"/>'
+              for d in (0, 8.7, 17.4))
+    + "</g>" for k in range(10))
+
+
+def papan_duga(prob, status, thr_w, thr_s):
+    p = min(max(prob, 0.0), 1.0) * 100
+    zona = [("Aman", 0, thr_w), ("Waspada", thr_w, thr_s), ("Siaga", thr_s, 1)]
+    pita = "".join(f'<div class="duga-zona" style="bottom:{a * 100}%; height:{(b - a) * 100}%; '
+                   f'background:{STATUS[s]["hex"]}"></div>' for s, a, b in zona)
+    garis = "".join(f'<div class="duga-garis" style="bottom:{a * 100}%"></div>' for a in (thr_w, thr_s))
+    teks = "".join(f'<span style="bottom:{(a + b) * 50}%; color:{TINTA[s]}; '
+                   f'font-weight:{800 if s == status else 600}; opacity:{1 if s == status else .6}">{s}</span>'
+                   for s, a, b in zona)
+    return (f'<div class="duga" role="meter" aria-label="Skor risiko banjir" aria-valuenow="{prob:.2f}" '
+            f'aria-valuemin="0" aria-valuemax="1">'
+            f'<div class="duga-angka"><span class="angka" style="bottom:{p}%">{skor(prob)}</span></div>'
+            f'<div class="duga-papan"><svg viewBox="0 0 40 200" preserveAspectRatio="none" aria-hidden="true">{TANDA_E}</svg>'
+            f'<div class="duga-air" style="height:{p}%"></div>{pita}{garis}</div>'
+            f'<div class="duga-teks" aria-hidden="true">{teks}</div></div>')
 
 
 def panel_status(status, prob, label, thr_w, thr_s):
     s = STATUS[status]
-    w1, w2 = thr_w * 100, (thr_s - thr_w) * 100
-    pos = min(max(prob, 0.0), 1.0) * 100
+    langkah = pecah_langkah(s["saran"])
+    if langkah:
+        isi = "".join(f'<li><span style="background:{TINTA[status]}">{i}</span>{t}</li>'
+                      for i, t in enumerate(langkah, 1))
+        bawah = f"<h4>Yang bisa disiapkan sekarang</h4><ol>{isi}</ol>"
+    else:
+        bawah = f"<p>{s['saran']}</p>"
     html(f"""
-    <div class="status-panel" style="background:{s['soft']}; border:1px solid {s['hex']}40">
-      <div class="status-label" style="color:{s['hex']}">{label}</div>
-      <div class="status-word" style="color:{s['hex']}">{status}</div>
-      <div class="status-sub">{s['judul']}</div>
-      <div class="scale">
-        <div class="scale-track">
-          <div style="width:{w1}%; background:{STATUS['Aman']['hex']}"></div>
-          <div style="width:{w2}%; background:{STATUS['Waspada']['hex']}"></div>
-          <div style="flex:1; background:{STATUS['Siaga']['hex']}"></div>
+    <div class="kartu" style="background:{s['soft']}; border-color:{s['hex']}59">
+      <div class="kartu-atas">
+        <div>
+          <div class="kartu-label" style="color:{TINTA[status]}">{label}</div>
+          <div class="kartu-status" style="color:{TINTA[status]}">{status}</div>
         </div>
-        <div class="scale-marker"><div style="left:{pos}%"></div></div>
-        <div class="scale-legend"><span>Aman</span><span>Skor model {prob:.2f}</span><span>Siaga</span></div>
+        <div>
+          <div class="kartu-judul">{s['judul']}</div>
+          <div class="kartu-skor">Skor model <b class="angka">{skor(prob)}</b> dari 1. Status Siaga mulai
+            <span class="angka">{skor(thr_s)}</span>, Waspada mulai <span class="angka">{skor(thr_w)}</span>.</div>
+        </div>
+        <div class="kartu-duga">{papan_duga(prob, status, thr_w, thr_s)}</div>
       </div>
-      <div class="status-advice">{s['saran']}</div>
+      <div class="kartu-bawah">{bawah}</div>
     </div>""")
 
 
@@ -148,9 +307,38 @@ def grafik_hujan(d, hari_ini):
             .configure(font="Plus Jakarta Sans"))
 
 
+def peta_wilayah(hari, pilih):
+    """Bidang tiap kab/kota diwarnai status dan ditinggikan sesuai skor, seperti maket di situs web."""
+    gj = json.loads(json.dumps(muat_batas()))
+    for f in gj["features"]:
+        n = f["properties"]["nama"]
+        x = hari.loc[n]
+        aktif = n == pilih
+        f["properties"].update(
+            status=x.status, skor=skor(x.prob), hujan=f"{x.precipitation_sum:.1f}".replace(".", ","),
+            warna=STATUS[x.status]["rgb"] + [255 if aktif else 235],
+            tinggi=1200 + x.prob * 26000 + (5000 if aktif else 0))
+    bidang = pdk.Layer("GeoJsonLayer", gj, extruded=True, wireframe=False, pickable=True, auto_highlight=True,
+                       get_elevation="properties.tinggi", get_fill_color="properties.warna",
+                       highlight_color=[11, 31, 51, 70], material={"ambient": 0.75, "diffuse": 0.35,
+                                                                     "shininess": 4, "specularColor": [40, 40, 40]})
+    # Garis batas di permukaan atas tiap bidang, supaya wilayah bertetangga dengan status sama tetap terpisah.
+    tepi = [{"path": [[x, y, f["properties"]["tinggi"] + 60] for x, y in cincin[0]]}
+            for f in gj["features"] for cincin in f["geometry"]["coordinates"]]
+    garis = pdk.Layer("PathLayer", tepi, get_path="path", get_color=[255, 255, 255, 230], get_width=1.6,
+                      width_units="'pixels'", joint_rounded=True)
+    return pdk.Deck(
+        layers=[bidang, garis], map_style=pdk.map_styles.CARTO_LIGHT,
+        initial_view_state=pdk.ViewState(latitude=-7.05, longitude=107.55, zoom=7.35, pitch=48, bearing=-10,
+                                         min_zoom=6.5, max_zoom=10),
+        tooltip={"html": "<b>{nama}</b><br/>{status} besok · skor {skor}<br/>Hujan hari ini {hujan} mm",
+                 "style": {"backgroundColor": "#0B1F33", "color": "white", "fontSize": "12px",
+                           "fontFamily": "Plus Jakarta Sans, sans-serif", "borderRadius": "10px", "padding": "8px 10px"}})
+
+
 # ----------------------------------------------------------------------------- halaman
-st.set_page_config(page_title="Siaga Banjir Bandung Raya", page_icon="💧", layout="wide",
-                   initial_sidebar_state="collapsed")
+st.set_page_config(page_title="Siaga Banjir Bandung Raya", page_icon=str(ROOT / "static" / "favicon.png"),
+                   layout="wide", initial_sidebar_state="collapsed")
 html(CSS)
 pre, mdl = muat_model()
 THR_W, THR_S = mdl["thr_waspada"], mdl["thr_siaga"]
@@ -168,14 +356,9 @@ stamp = (f"Data cuaca diperbarui <b>{waktu_ambil:%H.%M} WIB</b><br>Sumber: Open-
          if data_ok else "Data cuaca belum tersedia")
 html(f"""
 <div class="topbar">
-  <div><div class="brand">Siaga<span>Banjir</span></div>
-       <div class="brand-sub">Peringatan dini risiko banjir untuk Bandung Raya dan Jawa Barat</div></div>
+  <div class="brand">{LOGO}<div>Siaga<span>Banjir</span></div></div>
   <div class="stamp">{stamp}</div>
-</div>
-<a class="situs3d" href="{WEB_URL}" target="_blank" rel="noopener">
-  <b>Buka versi situs 3D interaktif</b>
-  <span>Maket 3D Cekungan Bandung, simulator yang berjalan di browser, dan penjelasan faktor risiko</span>
-</a>""")
+</div>""")
 
 tab_prakiraan, tab_sim, tab_metode = st.tabs(["Prakiraan besok", "Simulasi", "Metodologi"])
 
@@ -190,12 +373,13 @@ with tab_prakiraan:
 
         kiri, kanan = st.columns([1.05, 1], gap="large")
         with kiri:
-            html(f'<div class="eyebrow">Prakiraan untuk {tanggal_id(besok)}</div>'
-                 '<div class="hero-title">Seberapa besar risiko banjir di wilayahmu besok?</div>'
-                 '<div class="hero-lead">Dihitung dari hujan 14 hari terakhir, kelembapan tanah, musim, '
-                 'dan riwayat banjir tiap kabupaten/kota sejak 2020.</div>')
-            pilih = st.selectbox("Pilih wilayah", list(KABKOTA), index=list(KABKOTA).index("Kabupaten Bandung"))
-            with st.expander("Ada laporan banjir hari ini? Tandai wilayahnya"):
+            html(f"""<div class="kepala"><div class="motif"></div>
+              <div class="eyebrow">Prakiraan untuk {tanggal_id(besok)}</div>
+              <div class="hero-title">Risiko banjir besok di Bandung Raya</div>
+              <div class="hero-lead">Skor dihitung dari hujan 14 hari terakhir, kelembapan tanah, musim, dan riwayat
+              banjir tiap kabupaten/kota di Jawa Barat sejak 2020.</div></div>""")
+            pilih = st.selectbox("Pilih kabupaten/kota", list(KABKOTA), index=list(KABKOTA).index("Kabupaten Bandung"))
+            with st.expander("Hari ini sudah ada banjir? Tandai wilayahnya"):
                 laporan = st.multiselect(
                     "Wilayah yang hari ini sudah dilaporkan banjir (dari BPBD atau berita)", list(KABKOTA),
                     placeholder="Pilih kabupaten/kota",
@@ -206,7 +390,7 @@ with tab_prakiraan:
             hari["prob"], hari["status"] = prediksi(hari, pre, mdl)
             hari = hari.set_index("kabupaten_kota")
             r = hari.loc[pilih]
-            panel_status(r.status, r.prob, f"Status {pilih}", THR_W, THR_S)
+            panel_status(r.status, r.prob, f"Status besok untuk {pilih}", THR_W, THR_S)
 
             # --- bagikan
             st_ = STATUS[r.status]
@@ -230,31 +414,35 @@ with tab_prakiraan:
             with st.expander("Lihat kartu yang akan dibagikan"):
                 st.image(png, width=360)
         with kanan:
-            html('<div style="height:6px"></div>')
+            # Isi tautan hanya elemen inline; <div> di dalam <a> membuat Markdown menutup tautannya lebih awal.
+            html(f'<a class="situs3d" href="{WEB_URL}" target="_blank" rel="noopener"><span class="motif"></span>'
+                 '<span><b>Maket 3D interaktif</b><small>Relief asli Cekungan Bandung, hujan besok, dan batas '
+                 'kecamatan</small></span><i>Buka situs</i></a>')
+            html('<div style="height:8px"></div>')
             kotak_faktor([
-                ("Hujan hari ini", f"{r.precipitation_sum:.1f} <small>mm · {r.precipitation_hours:.0f} jam</small>"),
+                ("Hujan hari ini", f"{desimal(r.precipitation_sum)} <small>mm · {r.precipitation_hours:.0f} jam</small>"),
                 ("Hujan 3 hari terakhir", f"{r.hujan_3hari:.0f} <small>mm</small>"),
                 ("Hujan 14 hari terakhir", f"{r.hujan_14hari:.0f} <small>mm</small>"),
                 ("Hari hujan beruntun", f"{int(r.hari_hujan_beruntun)} <small>hari</small>"),
-                ("Kelembapan tanah", f"{r.soil_moisture_0_to_7cm_mean:.2f} <small>m³/m³</small>"),
-                ("Riwayat banjir wilayah", f"{pre['rawan_historis'].get(pilih, 0):.1%} <small>hari, 2020–2023</small>"),
+                ("Kelembapan tanah", f"{desimal(r.soil_moisture_0_to_7cm_mean, 2)} <small>m³/m³</small>"),
+                ("Riwayat banjir wilayah", f"{desimal(pre['rawan_historis'].get(pilih, 0) * 100)}% <small>hari, 2020–2023</small>"),
             ])
             html('<div style="height:18px"></div>')
             st.altair_chart(grafik_hujan(fitur[fitur.kabupaten_kota == pilih].set_index("tanggal"), hari_ini),
                             width="stretch")
 
         # --- Bandung Raya
-        html('<div class="section-title">Bandung Raya</div>'
+        html('<div class="section-title">Bandung Raya besok</div>'
              '<div class="section-lead">Empat wilayah di cekungan Bandung yang dilalui Sungai Citarum dan anak-anak sungainya.</div>')
         cols = st.columns(4, gap="small")
         for col, n in zip(cols, BANDUNG_RAYA):
             x = hari.loc[n]
             s = STATUS[x.status]
             with col:
-                html(f"""<div class="region">
+                html(f"""<div class="region{' aktif' if n == pilih else ''}">
                   <div class="region-name">{n}</div>
-                  <div class="region-status" style="color:{s['hex']}"><span class="dot" style="background:{s['hex']}"></span>{x.status}</div>
-                  <div class="region-meta">Skor {x.prob:.2f} · hujan hari ini {x.precipitation_sum:.1f} mm</div>
+                  <div class="region-baris"><span class="region-status" style="color:{TINTA[x.status]}"><span class="dot"
+                    style="background:{s['hex']}"></span>{x.status}</span><span class="region-skor angka">skor {skor(x.prob)}</span></div>
                 </div>""")
 
         # --- Jawa Barat
@@ -264,44 +452,25 @@ with tab_prakiraan:
              f'{int(jml.get("Waspada", 0))} Waspada, dan {int(jml.get("Aman", 0))} Aman untuk {tanggal_id(besok)}.</div>')
         peta_col, daftar_col = st.columns([1.6, 1], gap="large")
         with peta_col:
-            m = hari.reset_index()
-            m["lat"] = m.kabupaten_kota.map(lambda n: KABKOTA[n][0])
-            m["lon"] = m.kabupaten_kota.map(lambda n: KABKOTA[n][1])
-            m["warna"] = m.status.map(lambda s: STATUS[s]["rgb"] + [230])
-            m["tinggi"] = m.prob * 85000
-            m["skor"] = m.prob.map("{:.2f}".format)
-            m["hujan"] = m.precipitation_sum.map("{:.1f}".format)
-            tiang = pdk.Layer("ColumnLayer", data=m, get_position="[lon, lat]", get_elevation="tinggi",
-                              elevation_scale=1, radius=3000, disk_resolution=24, extruded=True,
-                              get_fill_color="warna", pickable=True, auto_highlight=True,
-                              highlight_color=[11, 31, 51, 90])
-            alas = pdk.Layer("ScatterplotLayer", data=m, get_position="[lon, lat]", get_radius=4500,
-                             get_fill_color=[11, 31, 51, 18], stroked=False)
-            st.pydeck_chart(pdk.Deck(
-                layers=[alas, tiang], map_style=pdk.map_styles.CARTO_LIGHT,
-                initial_view_state=pdk.ViewState(latitude=-7.25, longitude=107.62, zoom=7.25, pitch=50, bearing=-12,
-                                                 min_zoom=6.5, max_zoom=9),
-                tooltip={"html": "<b>{kabupaten_kota}</b><br/>{status} · skor {skor}<br/>Hujan hari ini {hujan} mm"
-                                 "<br/><span style='opacity:.7'>Satu tiang mewakili seluruh wilayah ini</span>",
-                         "style": {"backgroundColor": "#0B1F33", "color": "white", "fontSize": "12px",
-                                   "fontFamily": "Plus Jakarta Sans, sans-serif", "borderRadius": "8px"}}),
-                height=460)
-            html('<div class="note">Setiap tiang mewakili <b>satu kabupaten/kota secara keseluruhan</b>, bukan area di bawah lingkarannya. '
-                 'Tinggi tiang mengikuti skor risiko dan warnanya mengikuti status. Seret untuk menggeser, klik kanan lalu seret '
-                 'untuk memutar, dan arahkan kursor ke tiang untuk detail.</div>')
+            st.pydeck_chart(peta_wilayah(hari, pilih), height=480)
+            legenda = "".join(f'<span><i style="background:{STATUS[s]["hex"]}"></i>{s}</span>' for s in STATUS)
+            html(f'<div class="legenda">{legenda}</div>'
+                 '<div class="note">Setiap bidang adalah satu kabupaten/kota. Warnanya mengikuti status besok dan '
+                 f'tingginya mengikuti skor; {pilih} ditinggikan. Seret untuk menggeser, klik kanan lalu seret untuk '
+                 'memutar, dan arahkan kursor ke wilayah untuk detail.</div>')
         with daftar_col:
-            html('<div style="font-weight:700; margin-bottom:6px">10 wilayah dengan skor tertinggi</div>')
+            html('<div style="font-weight:700; color:#0B1F33; margin-bottom:6px">10 wilayah dengan skor tertinggi</div>')
             baris = ""
             for n, x in hari.sort_values("prob", ascending=False).head(10).iterrows():
                 c = STATUS[x.status]["hex"]
                 baris += (f'<div class="rank-row"><span><span class="dot" style="background:{c}"></span>{n}</span>'
-                          f'<span class="rank-score">{x.prob:.2f}</span></div>')
+                          f'<span class="rank-score">{skor(x.prob)}</span></div>')
             html(baris)
 
 # ============================================================== SIMULASI
 with tab_sim:
-    html('<div class="section-title" style="margin-top:12px">Coba skenario cuaca sendiri</div>'
-         '<div class="section-lead">Atur kondisi cuaca hari ini, lalu lihat status yang diberikan model untuk esok hari.</div>')
+    html('<div class="section-title" style="margin-top:18px">Coba sendiri: hujan seperti apa yang membuat status naik?</div>'
+         '<div class="section-lead">Atur kondisi cuaca hari ini, lalu lihat status yang diberikan model yang sama untuk esok hari.</div>')
     with st.form("simulasi", border=True):
         a, b, c = st.columns(3, gap="large")
         with a:
@@ -350,7 +519,7 @@ with tab_metode:
 #### Cara kerja
 1. Mengambil cuaca harian 27 kabupaten/kota Jawa Barat dari Open-Meteo: hujan, lama hujan, suhu, kelembapan udara, dan kelembapan tanah.
 2. Menghitung fitur yang sama dengan saat pelatihan: akumulasi hujan 3, 7, dan 14 hari, hari hujan beruntun, perubahan kelembapan tanah, musim, dan riwayat banjir wilayah.
-3. Model Random Forest memberi skor risiko banjir esok hari. Skor di bawah {THR_W:.2f} berstatus **Aman**, {THR_W:.2f} sampai {THR_S:.2f} **Waspada**, dan {THR_S:.2f} ke atas **Siaga**.
+3. Model Random Forest memberi skor risiko banjir esok hari. Skor di bawah {skor(THR_W)} berstatus **Aman**, {skor(THR_W)} sampai {skor(THR_S)} **Waspada**, dan {skor(THR_S)} ke atas **Siaga**.
 
 #### Data
 - **Kejadian banjir:** 4.224 laporan banjir Jawa Barat 2020–2025 dari DIBI BNPB dan BPBD Jawa Barat (Saputra dkk., Mendeley Data, CC BY 4.0).
@@ -378,9 +547,11 @@ with tab_metode:
             ("Bobot keputusan dari fitur buatan tim", "64%"),
         ])
 
-html("""<div class="footer">
+html(f"""<div class="footer"><div class="motif"></div><div class="footer-isi">
+<div class="brand">{LOGO}<div>Siaga<span>Banjir</span></div></div>
 <b>Siaga Banjir Bandung Raya</b>, Capstone Project Kelompok Dataforge, DATASCAPE Academy 2026:
 Dimas Brotowali H, Muhammad Fikrul Basya, Wafa Abdullah Nurbani Adam, Ahmad Hilman Alhafizh.<br>
-Data: DIBI BNPB & BPBD Jawa Barat via Mendeley Data (CC BY 4.0), Open-Meteo (CC BY 4.0).
-Alat bantu kewaspadaan, bukan peringatan resmi. Ikuti selalu informasi BMKG dan BPBD.
-</div>""")
+Alat bantu kewaspadaan berbasis data, bukan peringatan resmi. Ikuti selalu informasi BMKG dan BPBD.
+<small>Data banjir: DIBI BNPB dan BPBD Jawa Barat melalui Mendeley Data (CC BY 4.0). Cuaca: Open-Meteo (CC BY 4.0).
+Batas wilayah: geoBoundaries (CC BY 3.0 IGO). Peta dasar: CARTO, © kontributor OpenStreetMap.</small>
+</div></div>""")
