@@ -7,7 +7,6 @@ Tampilannya mengikuti situs web (https://siaga-banjir-bandung.pages.dev): warna,
 motif kontur, dan peta wilayah. Logika model ada di siaga_inti.py dan tidak bergantung pada tampilan.
 """
 import json
-import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
@@ -19,7 +18,7 @@ import pydeck as pdk
 import streamlit as st
 
 import siaga_inti as inti
-from kartu_bagikan import buat_kartu
+from kartu_bagikan import buat_kartu, pecah_langkah
 from siaga_inti import BANDUNG_RAYA, BULAN, KABKOTA, STATUS, WIB, hitung_fitur, prediksi, tanggal_id
 
 ROOT = Path(__file__).resolve().parent
@@ -216,14 +215,6 @@ def desimal(x, digit=1):
     return f"{x:.{digit}f}".replace(".", ",")
 
 
-def pecah_langkah(saran):
-    """"A, b, dan c." menjadi daftar langkah; saran berupa kalimat penjelasan (Aman) tetap paragraf."""
-    if re.search(r"\.\s", saran):
-        return None
-    bagian = [t[0].upper() + t[1:] for t in re.split(r",\s*(?:dan\s+)?", saran.rstrip("."))]
-    return bagian if len(bagian) > 1 else None
-
-
 # Tanda "E" bergantian kiri-kanan seperti papan duga air di pos pantau sungai; satu tanda = 0,1 skor.
 TANDA_E = "".join(
     f'<g fill="{"#24394A" if k % 2 == 0 else "#4A6272"}" fill-opacity=".55">'
@@ -401,7 +392,7 @@ with tab_prakiraan:
                         ("Hujan beruntun", f"{int(r.hari_hujan_beruntun)} hari")],
                 saran=st_["saran"], warna=st_["hex"], warna_soft=st_["soft"],
                 warna_skala=(STATUS["Aman"]["hex"], STATUS["Waspada"]["hex"], STATUS["Siaga"]["hex"]),
-                thr_w=THR_W, thr_s=THR_S, url=APP_URL)
+                thr_w=THR_W, thr_s=THR_S, url=APP_URL, tinta=TINTA[r.status])
             pesan = (f"Prakiraan risiko banjir {pilih} untuk {tanggal_id(besok)}: *{r.status.upper()}* "
                      f"({st_['judul'].lower()}).\n{st_['saran']}\n\nCek wilayahmu: {APP_URL}")
             html('<div class="share-title">Bagikan ke keluarga dan tetangga</div>')
