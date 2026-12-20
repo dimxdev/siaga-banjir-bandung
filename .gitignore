@@ -10,3 +10,10 @@ __pycache__/
 .claude/
 *.pyc
 dist/
+data/raw/_cache_peta/
+
+# situs web: dependensi, hasil build, dan berkas yang dibuat ulang oleh GitHub Actions
+web/node_modules/
+web/public/data/
+web/public/model/
+web/test/paritas.json

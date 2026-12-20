@@ -1,0 +1,7 @@
+# Dependensi Python minimal untuk GitHub Actions situs (ekspor model + prediksi harian).
+# Versi sama dengan requirements.txt aplikasi Streamlit agar model dimuat identik.
+pandas==2.2.3
+numpy==2.2.4
+scikit-learn==1.9.0
+joblib==1.5.3
+requests==2.34.2
