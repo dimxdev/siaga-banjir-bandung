@@ -10,7 +10,16 @@ Capstone Project **Kelompok Dataforge**, DATASCAPE Academy 2026.
 3. Model **Random Forest** memberi skor risiko, lalu skor diubah menjadi status Aman / Waspada / Siaga.
 4. Hasilnya ditampilkan sebagai status per wilayah, peta 3D Jawa Barat, dan kartu status yang bisa dibagikan ke WhatsApp.
 
-Aplikasi: https://siaga-banjir-bandung.streamlit.app
+- Situs 3D interaktif: https://dimxdev.github.io/siaga-banjir-bandung/
+- Aplikasi Streamlit: https://siaga-banjir-bandung.streamlit.app
+
+## Situs 3D (folder `web/`)
+Situs statis React + TypeScript + Tailwind CSS + React Three Fiber, diterbitkan ke GitHub Pages.
+
+- **Maket 3D Cekungan Bandung** dari data elevasi SRTM asli, diwarnai status risiko besok, lengkap dengan Sungai Citarum dan Waduk Saguling/Cirata dari OpenStreetMap.
+- **Simulator di browser**: Random Forest 400 pohon diekspor ke berkas biner 2,2 MB (`scripts/ekspor_model_web.py`) dan dijalankan dengan TypeScript. Tes Vitest memastikan skornya identik dengan scikit-learn pada 500 skenario acak (selisih < 0,000001).
+- **Penjelasan skor**: kontribusi tiap faktor dihitung dari jalur keputusan pohon (metode Saabas), sehingga pengguna melihat faktor apa yang menaikkan atau menurunkan risiko.
+- **Pembaruan otomatis**: GitHub Actions (`.github/workflows/situs.yml`) menjalankan `scripts/prediksi_batch.py` setiap 3 jam, menguji paritas model, membangun situs, lalu menerbitkannya.
 
 ## Hasil uji (data 2025 yang tidak pernah dilihat model)
 | Model | Recall | F1 | PR-AUC |
@@ -35,19 +44,36 @@ notebooks/01_...ipynb        Day 1: eksplorasi awal
 notebooks/02_...ipynb        Day 2: EDA, cleaning, encoding/scaling, feature engineering
 notebooks/03_...ipynb        Day 3: training & evaluasi 3 model
 scripts/ambil_hujan_openmeteo.py   pengambil data cuaca historis
+siaga_inti.py                pipeline bersama: ambil cuaca, hitung fitur, prediksi
+scripts/prediksi_batch.py    prakiraan 27 wilayah ke web/public/data/prediksi.json
+scripts/ekspor_model_web.py  ekspor model ke biner untuk browser + kasus uji paritas
+scripts/siapkan_peta_web.py  relief, batas wilayah, sungai, dan waduk untuk situs
+scripts/buat_og.py           gambar pratinjau tautan situs
+web/                         situs 3D (React, Three.js, Tailwind)
 data/raw/                    data mentah
 docs/prompt_log.md           catatan prompt AI selama pengerjaan
 ```
 
 ## Menjalankan
+Aplikasi Streamlit:
 ```bash
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
+Situs 3D (butuh Node.js 22 atau lebih baru):
+```bash
+cd web
+npm install
+npm run data    # ekspor model + prakiraan terbaru
+npm test        # tes paritas model browser terhadap scikit-learn
+npm run dev
+```
+
 ## Sumber data
 - Saputra dkk., *Flood Event and Daily Rainfall Data Records across West Java 2020–2025*, Mendeley Data (d7j3s64vvr, v4), CC BY 4.0. Data asli dari DIBI BNPB & BPBD Jawa Barat.
 - Open-Meteo: Historical Weather API (ERA5) untuk pelatihan dan Forecast API untuk aplikasi, CC BY 4.0.
+- Elevasi SRTM melalui Terrain Tiles (Mapzen, AWS Open Data); sungai dan waduk © kontributor OpenStreetMap (ODbL); batas kabupaten/kota dari geoBoundaries (CC BY 3.0 IGO).
 
 ## Keterbatasan
 Aplikasi ini adalah alat bantu kewaspadaan, bukan peringatan resmi. Ikuti selalu informasi BMKG dan BPBD. Model hanya memakai data cuaca, tanpa tinggi muka air sungai dan kondisi drainase, sehingga peringatan palsu masih cukup sering.

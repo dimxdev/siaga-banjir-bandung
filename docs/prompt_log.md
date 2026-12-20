@@ -8,6 +8,7 @@
 | Asisten AI | Claude (Anthropic) melalui Claude Code, ditambah ekstensi Claude in Chrome untuk pengisian formulir |
 | Periode kerja | 7–20 Desember 2026 |
 | Aplikasi | https://siaga-banjir-bandung.streamlit.app |
+| Situs 3D | https://dimxdev.github.io/siaga-banjir-bandung/ |
 | Repositori | https://github.com/dimxdev/siaga-banjir-bandung |
 
 ## Tentang dokumen ini
@@ -147,6 +148,16 @@ Prompt ditulis ulang secara ringkas dalam bahasa baku supaya mudah dibaca. Inti 
 
 - **Keluaran:** README, repositori GitHub, dan arsip kode sumber sekitar 10 MB. Ukuran model dikompres dari 25,5 MB menjadi 7,4 MB.
 - **Validasi:** isi arsip diperiksa satu per satu. Tidak ada file berisi data pribadi.
+
+## Tahap 6. Situs 3D interaktif
+
+### P14: Situs kustom yang memadukan front-end dan machine learning
+**Tujuan:** menampilkan hasil model dengan antarmuka yang lebih kaya daripada Streamlit, tanpa mengubah model yang sudah dievaluasi.
+
+> Bangun situs statis dengan React, TypeScript, Tailwind, dan React Three Fiber. Tampilkan maket 3D Cekungan Bandung dari data elevasi asli yang diwarnai status risiko besok. Jalankan model Random Forest yang sama langsung di browser untuk simulator, tampilkan faktor yang menaikkan atau menurunkan skor, dan perbarui prakiraan otomatis setiap 3 jam lewat GitHub Actions.
+
+- **Keluaran:** situs di GitHub Pages dengan maket 3D (elevasi SRTM, Sungai Citarum, Waduk Saguling dan Cirata), peta 27 kabupaten/kota, simulator di browser dengan penjelasan faktor (metode Saabas), penampang cekungan utara–selatan, dan bagian evaluasi model. Model 400 pohon diekspor ke berkas biner 2,2 MB. Aplikasi Streamlit tetap berjalan dan diberi tautan ke situs ini.
+- **Validasi:** tes otomatis membandingkan skor browser dengan scikit-learn pada 500 skenario acak; selisih terbesar di bawah 0,000001 dan semua status sama. Tes ini dijalankan ulang setiap kali situs diterbitkan. Tampilan diperiksa di layar desktop dan ponsel.
 
 ---
 

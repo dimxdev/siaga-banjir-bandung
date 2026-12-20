@@ -478,16 +478,23 @@ function Adegan({ relief, wilayah, terpilih, onPilih, interaktif, kurangiGerak, 
           </group>
         )
       })}
-      {sorotInfo && sorotLabel && (
-        <Html position={m.ke3D(sorotLabel[0], sorotLabel[1], 2.5)} center zIndexRange={[25, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="whitespace-nowrap rounded-xl bg-ink px-3 py-2 text-[12px] text-white shadow-lg">
-            <div className="font-semibold">{sorotInfo.nama}</div>
-            <div className="text-white/75">
-              {sorotInfo.tingkat} · skor {skor(sorotInfo.skor)}
-            </div>
+      {/* Satu elemen tooltip yang selalu terpasang; isinya disembunyikan saat tidak ada wilayah yang disorot. */}
+      <Html
+        position={sorotLabel ? m.ke3D(sorotLabel[0], sorotLabel[1], 2.5) : [0, -50, 0]}
+        center
+        zIndexRange={[25, 0]}
+        style={{ pointerEvents: 'none' }}
+      >
+        <div
+          className="whitespace-nowrap rounded-xl bg-ink px-3 py-2 text-[12px] text-white shadow-lg"
+          style={{ display: sorotInfo && sorotLabel ? 'block' : 'none' }}
+        >
+          <div className="font-semibold">{sorotInfo?.nama}</div>
+          <div className="text-white/75">
+            {sorotInfo?.tingkat} · skor {sorotInfo ? skor(sorotInfo.skor) : ''}
           </div>
-        </Html>
-      )}
+        </div>
+      </Html>
     </>
   )
 }

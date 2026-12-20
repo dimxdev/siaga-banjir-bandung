@@ -31,6 +31,11 @@ h1, h2, h3 {letter-spacing: -0.02em;}
 .brand-sub {font-size:0.9rem; color:#4A6272; margin-top:4px;}
 .stamp {font-size:0.82rem; color:#4A6272; text-align:right; line-height:1.5;}
 .stamp b {color:#0B1F33;}
+.situs3d {display:block; margin:14px 0 4px; padding:14px 18px; border-radius:18px; background:#0B1F33;
+          color:#FFFFFF !important; text-decoration:none !important;}
+.situs3d:hover {background:#24394A;}
+.situs3d b {font-size:0.98rem; font-weight:700;}
+.situs3d span {display:block; font-size:0.84rem; color:rgba(255,255,255,0.75); margin-top:2px;}
 .eyebrow {font-size:0.85rem; font-weight:600; color:#0A8F9C; margin-bottom:6px;}
 .hero-title {font-size:2.5rem; font-weight:800; line-height:1.08; color:#0B1F33;
              letter-spacing:-0.035em; margin:0 0 6px 0;}
@@ -166,7 +171,11 @@ html(f"""
   <div><div class="brand">Siaga<span>Banjir</span></div>
        <div class="brand-sub">Peringatan dini risiko banjir untuk Bandung Raya dan Jawa Barat</div></div>
   <div class="stamp">{stamp}</div>
-</div>""")
+</div>
+<a class="situs3d" href="{WEB_URL}" target="_blank" rel="noopener">
+  <b>Buka versi situs 3D interaktif</b>
+  <span>Maket 3D Cekungan Bandung, simulator yang berjalan di browser, dan penjelasan faktor risiko</span>
+</a>""")
 
 tab_prakiraan, tab_sim, tab_metode = st.tabs(["Prakiraan besok", "Simulasi", "Metodologi"])
 
