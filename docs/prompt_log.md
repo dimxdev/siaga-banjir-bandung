@@ -159,6 +159,15 @@ Prompt ditulis ulang secara ringkas dalam bahasa baku supaya mudah dibaca. Inti 
 - **Keluaran:** situs di GitHub Pages dengan maket 3D (elevasi SRTM, Sungai Citarum, Waduk Saguling dan Cirata), peta 27 kabupaten/kota, simulator di browser dengan penjelasan faktor (metode Saabas), penampang cekungan utara–selatan, dan bagian evaluasi model. Model 400 pohon diekspor ke berkas biner 2,2 MB. Aplikasi Streamlit tetap berjalan dan diberi tautan ke situs ini.
 - **Validasi:** tes otomatis membandingkan skor browser dengan scikit-learn pada 500 skenario acak; selisih terbesar di bawah 0,000001 dan semua status sama. Tes ini dijalankan ulang setiap kali situs diterbitkan. Tampilan diperiksa di layar desktop dan ponsel.
 
+### P15: Poster versi kedua
+**Tujuan:** membuat poster pameran lebih menarik dilihat dari jauh tanpa mengurangi isi datanya.
+
+> Buat ulang poster A3 dengan visual utama dari situs 3D: maket Bandung Raya yang diwarnai status risiko besok dan maket cekungan dengan simulasi muka air. Pertahankan angka, cara kerja, dan hasil evaluasi, lalu tambahkan QR code ke situs 3D dan ke aplikasi Streamlit.
+
+- **Keluaran:** poster A3 (PNG dan PDF) dengan render maket yang ditangkap otomatis dari situs memakai Playwright, serta motif garis kontur dari data elevasi yang sama dengan maket.
+- **Iterasi:** render pertama terlalu panjang sehingga bagian bawah terpotong, dan label di maket terlalu kecil untuk dicetak. Tata letak kami padatkan, lalu maket ditangkap ulang tanpa label dan labelnya digambar ulang dengan huruf yang lebih besar.
+- **Validasi:** angka di poster sama dengan versi pertama yang sudah dicocokkan dengan notebook. Tata letak diukur otomatis agar tidak ada bagian yang terpotong. Gambar simulasi muka air diberi keterangan sebagai ilustrasi bentuk cekungan, bukan prakiraan.
+
 ---
 
 ## Refleksi penggunaan AI

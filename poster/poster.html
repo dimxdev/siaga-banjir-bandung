@@ -8,151 +8,192 @@
   @page { size: 297mm 420mm; margin: 0; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
-    --ink: #0B1F33; --muted: #4A6272; --line: #DDE8EC; --bg: #F5F9FA;
-    --teal: #0A8F9C; --teal-soft: #DFF3F4;
+    --ink: #0B1F33; --ink2: #24394A; --muted: #4A6272; --line: #DDE8EC; --mist: #F5F9FA;
+    --sea: #0A8F9C; --sea-deep: #07707A; --sea-soft: #D7EFF1; --accent: #5CC8D2; --river: #1D7FB8;
     --aman: #12B76A; --waspada: #F79009; --siaga: #F04438;
   }
   html, body { width: 1123px; height: 1587px; }
-  body { font-family: "Plus Jakarta Sans", sans-serif; color: var(--ink); background: var(--bg);
+  body { font-family: "Plus Jakarta Sans", sans-serif; color: var(--ink); background: var(--mist);
          -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .poster { width: 1123px; height: 1587px; display: flex; flex-direction: column; overflow: hidden; }
-  .head, .team { flex-shrink: 0; }
 
-  /* ---------- header */
-  .head { background: var(--teal); color: #fff; padding: 30px 60px 30px; position: relative; overflow: hidden; }
-  .head svg.waves { position: absolute; right: -40px; bottom: -70px; width: 380px; opacity: .10; }
-  .meta { display: flex; justify-content: space-between; font-size: 14px; font-weight: 500; opacity: .92; }
-  .meta b { font-weight: 700; }
-  .head-row { display: grid; grid-template-columns: 1.15fr 1fr; gap: 40px; align-items: end; margin-top: 22px; }
-  .title { font-size: 70px; font-weight: 800; letter-spacing: -0.045em; line-height: .98; }
-  .lead { font-size: 19px; line-height: 1.5; color: #E6F7F8; padding-bottom: 6px; }
-  .lead b { color: #fff; }
+  /* ---------- hero: render maket 3D dari situs; sisi kiri dipudarkan untuk judul */
+  .hero { position: relative; height: 436px; flex-shrink: 0; overflow: hidden;
+          background: var(--mist) url(maket_hero.jpg) no-repeat; background-size: 1330px auto; background-position: -118px -80px; }
+  .hero::before { content: ""; position: absolute; inset: 0;
+          background: linear-gradient(90deg, var(--mist) 0%, var(--mist) 37%, rgba(245,249,250,.88) 45%, rgba(245,249,250,0) 57%); }
+  .hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 70px;
+          background: linear-gradient(180deg, rgba(245,249,250,0), var(--mist)); }
+  .hero-in { position: relative; z-index: 2; padding: 36px 0 0 56px; width: 620px; }
+  .meta { font-size: 14px; font-weight: 500; color: var(--muted); }
+  .meta b { color: var(--ink); font-weight: 700; }
+  h1 { font-size: 84px; font-weight: 800; letter-spacing: -0.05em; line-height: .95; margin-top: 26px; }
+  h1 span { color: var(--sea); }
+  .lead { font-size: 17.5px; line-height: 1.55; color: var(--ink2); margin-top: 20px; max-width: 470px; }
+  .lead b { color: var(--ink); }
+  .levels { display: flex; gap: 8px; margin-top: 20px; }
+  .lv { display: flex; align-items: center; gap: 7px; background: #fff; border: 1.5px solid var(--line);
+        border-radius: 999px; padding: 6px 14px 6px 10px; font-size: 14px; font-weight: 700; }
+  .lv i { width: 12px; height: 12px; border-radius: 50%; }
+  .pin { position: absolute; z-index: 2; left: 858px; top: 222px; transform: translate(-50%, -100%);
+         background: var(--ink); color: #fff; border-radius: 999px; padding: 8px 16px 8px 12px; font-size: 15px;
+         font-weight: 700; display: flex; align-items: center; gap: 8px; white-space: nowrap;
+         box-shadow: 0 6px 18px rgba(11,31,51,.25); }
+  .pin i { width: 11px; height: 11px; border-radius: 50%; background: var(--siaga); }
+  .pin em { font-style: normal; color: #FF8A80; }
+  .pin span { color: #B9CBD4; font-weight: 600; }
+  .cap { position: absolute; z-index: 2; right: 56px; bottom: 20px; font-size: 12px; color: var(--ink2);
+         background: rgba(255,255,255,.9); border-radius: 999px; padding: 6px 12px; }
 
-  .body { flex: 1; padding: 26px 60px 0; display: flex; flex-direction: column; gap: 22px; }
-  h2 { font-size: 24px; font-weight: 800; letter-spacing: -0.025em; margin-bottom: 4px; }
-  .sub { font-size: 14px; color: var(--muted); line-height: 1.5; }
-  .sub b { color: var(--ink); }
+  .body { flex: 1; padding: 2px 56px 0; display: flex; flex-direction: column; gap: 18px; }
+  h2 { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
+  h3 { font-size: 16.5px; font-weight: 800; letter-spacing: -0.02em; }
+  .sub { font-size: 13.5px; color: var(--muted); line-height: 1.5; margin-top: 4px; }
 
-  /* ---------- masalah */
-  .problem { display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; align-items: end; }
-  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; margin-top: 14px; }
-  .fact .n { font-size: 36px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
-  .fact .k { font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
-  .chart-t { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
-  .years { display: flex; align-items: flex-end; gap: 12px; height: 160px; border-bottom: 1.5px solid var(--line); }
-  .yr { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
-  .yr .bar { width: 100%; background: #9FD3D8; border-radius: 6px 6px 0 0; }
-  .yr.last .bar { background: var(--teal); }
-  .yr .v { font-size: 13px; font-weight: 700; margin-bottom: 5px; }
-  .ylab { display: flex; gap: 12px; margin-top: 6px; }
-  .ylab span { flex: 1; text-align: center; font-size: 12px; color: var(--muted); }
+  /* ---------- masalah + kenapa bandung */
+  .masalah { display: grid; grid-template-columns: 420px 1fr; gap: 30px; align-items: center; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 22px; margin-top: 12px; }
+  .facts b { display: block; font-size: 32px; font-weight: 800; letter-spacing: -0.045em; line-height: 1; }
+  .facts span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 5px; line-height: 1.35; }
+  .kenapa { margin-top: 18px; padding-top: 16px; border-top: 1.5px solid var(--line); }
+  .kenapa p { font-size: 13px; color: var(--ink2); line-height: 1.55; margin-top: 5px; }
+  .kenapa .ket { font-size: 11.5px; color: var(--muted); margin-top: 8px; line-height: 1.45; }
+  .cekungan { background: #F3F7F8; border: 1.5px solid var(--line); border-radius: 20px; overflow: hidden; }
+  .peta { position: relative; }
+  .peta img { display: block; width: 100%; }
+  .lb { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-size: 11.5px; font-weight: 700;
+        padding: 4px 9px; border-radius: 999px; background: #fff; color: var(--ink); line-height: 1.2;
+        box-shadow: 0 2px 6px rgba(11,31,51,.14); }
+  .lb.air { background: var(--river); color: #fff; }
+  .lb.air span { font-weight: 600; color: #D3E9F6; margin-left: 3px; }
+  .lb.celah { transform: translate(calc(-100% + 1px), -100%); border-radius: 10px; border: 1.5px solid var(--ink2); }
+  .lb.celah small { display: block; font-size: 10px; font-weight: 500; color: var(--muted); }
+  .lb.waduk { transform: none; color: var(--muted); font-weight: 600; }
+  .tiang { position: absolute; width: 1.5px; background: rgba(36,57,74,.65); transform: translateX(-50%); }
 
   /* ---------- cara kerja */
-  .steps { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 10px;
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 9px;
            border: 1.5px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
-  .step { padding: 16px 18px; border-right: 1.5px solid var(--line); }
-  .step:last-child { border-right: none; background: var(--teal-soft); }
-  .step .no { font-size: 12px; font-weight: 700; color: var(--teal); }
-  .step .t { font-size: 16.5px; font-weight: 800; margin: 4px 0 5px; letter-spacing: -0.02em; }
-  .step .d { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
-  .chips { display: flex; gap: 5px; margin-top: 8px; }
-  .chip { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; color: #fff; }
+  .step { padding: 12px 16px 13px; border-right: 1.5px solid var(--line); }
+  .step:last-child { border-right: none; background: var(--sea-soft); }
+  .step .no { font-size: 11.5px; font-weight: 700; color: var(--sea-deep); }
+  .step .t { font-size: 15.5px; font-weight: 800; margin: 2px 0 4px; letter-spacing: -0.02em; }
+  .step .d { font-size: 12px; color: var(--muted); line-height: 1.42; }
 
   /* ---------- hasil */
-  .results { display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; }
-  .tier { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
-  .tier .nm { width: 78px; font-size: 15px; font-weight: 800; }
-  .tier .track { flex: 1; position: relative; height: 30px; display: flex; align-items: center; }
+  .results { display: grid; grid-template-columns: 1.04fr 1fr; gap: 36px; }
+  .tier { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  .tier .nm { width: 74px; font-size: 14.5px; font-weight: 800; }
+  .tier .track { flex: 1; position: relative; height: 27px; display: flex; align-items: center; }
   .tier .fill { height: 100%; border-radius: 7px; }
-  .tier .val { font-weight: 800; font-size: 16px; margin-left: 6px; padding: 0 4px; background: var(--bg); position: relative; z-index: 1; }
+  .tier .val { font-weight: 800; font-size: 15.5px; margin-left: 6px; padding: 0 4px; background: var(--mist); position: relative; z-index: 1; }
   .tier .avg { position: absolute; top: -5px; bottom: -5px; border-left: 2px dashed var(--ink); }
-  .tier .share { width: 70px; font-size: 12px; color: var(--muted); text-align: right; }
-  .note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.45; }
+  .tier .share { width: 62px; font-size: 11.5px; color: var(--muted); text-align: right; }
+  .note { font-size: 11.5px; color: var(--muted); margin-top: 8px; line-height: 1.45; }
   .note b { color: var(--ink); }
-  .callout { background: var(--ink); color: #fff; border-radius: 16px; padding: 16px 22px; display: flex; gap: 18px; align-items: center; }
-  .callout .big { font-size: 54px; font-weight: 800; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
-  .callout .big span { font-size: 22px; color: #9FD3D8; letter-spacing: -0.02em; }
-  .callout p { font-size: 13.5px; line-height: 1.45; color: #D6E6EC; }
+  .callout { background: var(--ink); color: #fff; border-radius: 16px; padding: 13px 20px; display: flex; gap: 16px; align-items: center; }
+  .callout .big { font-size: 48px; font-weight: 800; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
+  .callout .big span { font-size: 20px; color: var(--accent); letter-spacing: -0.02em; }
+  .callout p { font-size: 13px; line-height: 1.45; color: #D6E6EC; }
   .callout p b { color: #fff; }
-  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
-  th { text-align: left; font-weight: 600; color: var(--muted); padding: 5px 6px; border-bottom: 1.5px solid var(--line); }
-  td { padding: 6px 6px; border-bottom: 1px solid #EAF1F3; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12.5px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 6px; border-bottom: 1.5px solid var(--line); }
+  td { padding: 4px 6px; border-bottom: 1px solid #E6EFF2; font-variant-numeric: tabular-nums; }
   th:not(:first-child), td:not(:first-child) { text-align: right; }
-  tr.best td { font-weight: 800; color: var(--teal); }
+  tr.best td { font-weight: 800; color: var(--sea-deep); }
 
-  /* ---------- aplikasi */
-  .app { display: grid; grid-template-columns: 440px 1fr; gap: 30px; align-items: center;
-         background: #fff; border: 1.5px solid var(--line); border-radius: 20px; padding: 20px; }
-  .shot { width: 100%; border-radius: 10px; border: 1.5px solid var(--line); display: block; }
-  .app ul { list-style: none; margin-top: 6px; }
-  .app li { font-size: 13px; line-height: 1.45; padding: 5px 0; border-bottom: 1px solid #EAF1F3; }
-  .app li b { color: var(--teal); }
-  .qr { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
-  .qr img { width: 104px; height: 104px; border-radius: 10px; border: 1.5px solid var(--line); padding: 5px; background: #fff; }
-  .qr .u { font-size: 13.5px; font-weight: 700; word-break: break-all; }
-  .qr .s { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  /* ---------- coba */
+  .coba { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .qr-card { display: flex; gap: 16px; align-items: center; background: #fff; border: 1.5px solid var(--line);
+             border-radius: 16px; padding: 12px; }
+  .qr-card.utama { border-color: var(--sea); box-shadow: inset 0 0 0 1px var(--sea); }
+  .qr-card img { width: 108px; height: 108px; flex-shrink: 0; }
+  .qr-card .k { font-size: 12.5px; font-weight: 700; color: var(--sea-deep); }
+  .qr-card .u { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; margin-top: 2px; }
+  .qr-card .d { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 4px; }
 
-  /* ---------- kaki */
-  .foot { display: grid; grid-template-columns: 1.15fr 1fr; gap: 40px; font-size: 12px; line-height: 1.5; color: var(--muted); }
-  .foot h3 { font-size: 14px; color: var(--ink); font-weight: 800; margin-bottom: 3px; }
-  .team { margin-top: auto; background: var(--ink); color: #fff; padding: 18px 60px; display: flex;
-          justify-content: space-between; align-items: center; font-size: 13.5px; }
-  .team .names { color: #D6E6EC; }
-  .team b { font-size: 17px; letter-spacing: -0.02em; }
+  /* ---------- kaki: tim, keterbatasan, sumber; motif kontur sama dengan situs */
+  .team { margin-top: auto; position: relative; overflow: hidden; background: var(--ink); color: #fff; padding: 18px 56px 18px; }
+  .team::before { content: ""; position: absolute; inset: 0; opacity: .2;
+                  background: url({{KONTUR}}) no-repeat; background-size: 120% auto; background-position: 35% 52%;
+                  -webkit-mask-image: linear-gradient(90deg, transparent 35%, #000 80%); mask-image: linear-gradient(90deg, transparent 35%, #000 80%); }
+  .team > * { position: relative; }
+  .team-top { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 12px;
+              border-bottom: 1px solid rgba(255,255,255,.14); }
+  .team-top b { font-size: 17px; letter-spacing: -0.02em; }
+  .team-top .names { font-size: 13px; color: #D6E6EC; }
+  .team-notes { display: grid; grid-template-columns: 1.04fr 1fr; gap: 36px; margin-top: 11px; font-size: 11px; line-height: 1.5; color: #A9BCC6; }
+  .team-notes h3 { font-size: 12.5px; color: #fff; margin-bottom: 2px; letter-spacing: -0.01em; }
 </style>
 </head>
 <body>
 <div class="poster">
 
-  <header class="head">
-    <svg class="waves" viewBox="0 0 560 220" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round">
-      <path d="M10 60 q35 -30 70 0 t70 0 t70 0 t70 0 t70 0 t70 0 t70 0 t70 0"/>
-      <path d="M10 120 q35 -30 70 0 t70 0 t70 0 t70 0 t70 0 t70 0 t70 0 t70 0"/>
-      <path d="M10 180 q35 -30 70 0 t70 0 t70 0 t70 0 t70 0 t70 0 t70 0 t70 0"/>
-    </svg>
-    <div class="meta"><span><b>Kelompok Dataforge</b> · Capstone Project</span><span>DATASCAPE Academy 2026</span></div>
-    <div class="head-row">
-      <div class="title">Siaga Banjir<br>Bandung Raya</div>
-      <div class="lead">Peringatan dini risiko banjir <b>esok hari</b> untuk 27 kabupaten/kota di Jawa Barat,
-        dihitung dengan machine learning dari hujan, kelembapan tanah, musim, dan riwayat banjir.</div>
+  <header class="hero">
+    <div class="hero-in">
+      <div class="meta"><b>Kelompok Dataforge</b> · Capstone Project DATASCAPE Academy 2026</div>
+      <h1>Siaga <span>Banjir</span><br>Bandung Raya</h1>
+      <p class="lead">Prakiraan risiko banjir <b>esok hari</b> untuk 27 kabupaten/kota di Jawa Barat. Model machine learning
+        membaca hujan 14 hari terakhir, kelembapan tanah, musim, dan riwayat banjir, lalu diperbarui otomatis tiap 3 jam.</p>
+      <div class="levels">
+        <div class="lv"><i style="background:var(--aman)"></i>Aman</div>
+        <div class="lv"><i style="background:var(--waspada)"></i>Waspada</div>
+        <div class="lv"><i style="background:var(--siaga)"></i>Siaga</div>
+      </div>
     </div>
+    <div class="pin"><i></i>Kab. Bandung <em>Siaga</em> <span>0,54</span></div>
+    <div class="cap">Peta 3D di situs, prakiraan untuk Senin, 21 Desember 2026</div>
   </header>
 
   <main class="body">
 
-    <section class="problem">
+    <section class="masalah">
       <div>
-        <h2>Banjir di Jawa Barat makin sering</h2>
-        <div class="sub">Dayeuhkolot, Bojongsoang, dan Baleendah hampir selalu terendam tiap musim hujan, dan informasi
-          biasanya datang saat air sudah masuk rumah. Kami ingin memberi tanda <b>sehari sebelumnya</b>.</div>
+        <h2>Banjir Jawa Barat makin sering</h2>
         <div class="facts">
-          <div class="fact"><div class="n">4.224</div><div class="k">laporan banjir di Jawa Barat, 2020–2025</div></div>
-          <div class="fact"><div class="n">838 rb</div><div class="k">rumah terendam tercatat dalam laporan tersebut</div></div>
-          <div class="fact"><div class="n">2,6×</div><div class="k">kenaikan jumlah laporan, 2020 ke 2025</div></div>
-          <div class="fact"><div class="n">137</div><div class="k">hari banjir di Kab. Bandung, terbanyak kedua se-Jabar</div></div>
+          <div><b>4.224</b><span>laporan banjir di Jawa Barat, 2020–2025</span></div>
+          <div><b>838 rb</b><span>rumah terendam tercatat dalam laporan tersebut</span></div>
+          <div><b>2,6×</b><span>kenaikan jumlah laporan, 2020 ke 2025</span></div>
+          <div><b>137</b><span>hari banjir di Kab. Bandung, terbanyak kedua se-Jabar</span></div>
+        </div>
+        <div class="kenapa">
+          <h3>Kenapa Bandung Raya?</h3>
+          <p>Bandung Raya berada di dasar cekungan yang dikelilingi gunung. Air hujan dari lereng berkumpul di dasar yang
+            landai dan hanya bisa keluar lewat celah sempit Curug Jompong. Dayeuhkolot, Bojongsoang, dan Baleendah di
+            titik terendah hampir selalu terendam tiap musim hujan.</p>
+          <p class="ket">Gambar: simulasi di situs dengan muka air dinaikkan ke 680 m dpl; angka di label adalah kedalaman air.
+            Ilustrasi bentuk cekungan, bukan prakiraan.</p>
         </div>
       </div>
-      <div>
-        <div class="chart-t">Jumlah laporan banjir per tahun, Jawa Barat</div>
-        <div class="years" id="years"></div>
-        <div class="ylab" id="ylab"></div>
-      </div>
+      <figure class="cekungan">
+        <div class="peta">
+          <img src="maket_cekungan.jpg" alt="Maket Cekungan Bandung dengan muka air 680 m">
+          <i class="tiang" style="left:34.12%;top:19.05%;height:10.68%"></i>
+          <i class="tiang" style="left:58.49%;top:24.86%;height:5.95%"></i>
+          <i class="tiang" style="left:38.24%;top:35.54%;height:4.59%"></i>
+          <i class="tiang" style="left:62.10%;top:41.62%;height:4.59%"></i>
+          <i class="tiang" style="left:22.61%;top:28.92%;height:6.35%"></i>
+          <span class="lb" style="left:34.12%;top:19.05%">Alun-Alun Bandung</span>
+          <span class="lb air" style="left:58.49%;top:24.86%">Rancaekek<span>6 m</span></span>
+          <span class="lb air" style="left:38.24%;top:35.54%">Dayeuhkolot<span>15 m</span></span>
+          <span class="lb air" style="left:62.10%;top:41.62%">Majalaya<span>2 m</span></span>
+          <span class="lb celah" style="left:22.61%;top:28.92%">Curug Jompong<small>celah keluar air</small></span>
+          <span class="lb waduk" style="left:8px;top:34.73%">Waduk Saguling</span>
+        </div>
+      </figure>
     </section>
 
     <section>
       <h2>Cara kerja</h2>
       <div class="steps">
         <div class="step"><div class="no">01 · Data</div><div class="t">6 tahun, 27 wilayah</div>
-          <div class="d">Laporan banjir BNPB & BPBD Jabar digabung dengan cuaca harian Open-Meteo: 59.184 hari-wilayah.</div></div>
+          <div class="d">Laporan banjir BNPB &amp; BPBD Jabar digabung dengan cuaca harian Open‑Meteo: 59.184 hari-wilayah.</div></div>
         <div class="step"><div class="no">02 · Fitur</div><div class="t">Membaca pola hujan</div>
           <div class="d">Akumulasi hujan 3/7/14 hari, hari hujan beruntun, kelembapan tanah, musim, riwayat banjir.</div></div>
         <div class="step"><div class="no">03 · Model</div><div class="t">Random Forest</div>
-          <div class="d">Dibandingkan dengan Logistic Regression & Gradient Boosting. Latih 2020–2023, uji 2025.</div></div>
+          <div class="d">Dibandingkan dengan Logistic Regression &amp; Gradient Boosting. Latih 2020–2023, uji 2025.</div></div>
         <div class="step"><div class="no">04 · Status</div><div class="t">Tiga tingkat risiko</div>
-          <div class="d">Skor model diubah jadi status yang mudah dipahami warga.</div>
-          <div class="chips"><span class="chip" style="background:var(--aman)">Aman</span>
-            <span class="chip" style="background:var(--waspada)">Waspada</span>
-            <span class="chip" style="background:var(--siaga)">Siaga</span></div></div>
+          <div class="d">Skor model diubah jadi status Aman, Waspada, atau Siaga yang mudah dipahami warga.</div></div>
       </div>
     </section>
 
@@ -180,44 +221,33 @@
       </div>
     </section>
 
-    <section class="app">
-      <img class="shot" src="app_screenshot.png" alt="Tampilan aplikasi Siaga Banjir">
-      <div>
-        <h2>Coba aplikasinya</h2>
-        <ul>
-          <li><b>Prakiraan besok</b>: status risiko tiap wilayah dari data cuaca terbaru</li>
-          <li><b>Peta Jawa Barat</b>: 27 kabupaten/kota sekaligus</li>
-          <li><b>Simulasi</b>: atur skenario hujan sendiri</li>
-          <li><b>Metodologi</b>: data, hasil uji, dan keterbatasan</li>
-        </ul>
-        <div class="qr"><img src="{{QR}}" alt="QR code aplikasi">
-          <div><div class="u">{{URL}}</div><div class="s">Pindai untuk membuka aplikasi</div></div></div>
-      </div>
-    </section>
-
-    <section class="foot">
-      <div><h3>Keterbatasan & langkah berikutnya</h3>
-        Model hanya membaca cuaca, sehingga peringatan palsu masih cukup sering (precision 0,14). Ke depan: data tinggi muka
-        air Citarum, hujan stasiun BMKG, dan resolusi kecamatan. Alat bantu kewaspadaan, bukan peringatan resmi: ikuti selalu BMKG dan BPBD.</div>
-      <div><h3>Sumber data</h3>
-        Saputra dkk., <i>Flood Event and Daily Rainfall Data Records across West Java 2020–2025</i>, Mendeley Data (CC BY 4.0),
-        dari DIBI BNPB & BPBD Jawa Barat. Cuaca: Open-Meteo ERA5 & Forecast API (CC BY 4.0).</div>
+    <section class="coba">
+      <div class="qr-card utama"><img src="{{QR_SITUS}}" alt="QR situs peta 3D">
+        <div><div class="k">Peta 3D interaktif</div><div class="u">{{URL_SITUS}}</div>
+          <div class="d">Maket Bandung Raya, simulasi muka air di cekungan, dan status 27 wilayah Jawa Barat.</div></div></div>
+      <div class="qr-card"><img src="{{QR_APP}}" alt="QR aplikasi Streamlit">
+        <div><div class="k">Aplikasi Streamlit</div><div class="u">{{URL_APP}}</div>
+          <div class="d">Prakiraan besok, simulasi skenario hujan sendiri, dan metodologi lengkap.</div></div></div>
     </section>
   </main>
 
   <footer class="team">
-    <b>Kelompok Dataforge</b>
-    <span class="names">Dimas Brotowali H (ketua) · Muhammad Fikrul Basya · Wafa Abdullah Nurbani Adam · Ahmad Hilman Alhafizh</span>
+    <div class="team-top">
+      <b>Kelompok Dataforge</b>
+      <span class="names">Dimas Brotowali H (ketua) · Muhammad Fikrul Basya · Wafa Abdullah Nurbani Adam · Ahmad Hilman Alhafizh</span>
+    </div>
+    <div class="team-notes">
+      <div><h3>Keterbatasan &amp; langkah berikutnya</h3>
+        Model hanya membaca cuaca, sehingga peringatan palsu masih cukup sering (precision 0,14). Ke depan: data tinggi muka
+        air Citarum, hujan stasiun BMKG, dan resolusi kecamatan. Alat bantu kewaspadaan, bukan peringatan resmi: ikuti selalu BMKG dan BPBD.</div>
+      <div><h3>Sumber data</h3>
+        Saputra dkk., <i>Flood Event and Daily Rainfall Data Records across West Java 2020–2025</i>, Mendeley Data (CC BY 4.0),
+        dari DIBI BNPB &amp; BPBD Jawa Barat. Cuaca: Open‑Meteo ERA5 &amp; Forecast API (CC BY 4.0). Relief: SRTM (Terrain Tiles, AWS Open Data).</div>
+    </div>
   </footer>
 </div>
 
 <script>
-  const years = {2020: 427, 2021: 477, 2022: 710, 2023: 700, 2024: 794, 2025: 1116};
-  const Y = document.getElementById("years"), L = document.getElementById("ylab");
-  Object.entries(years).forEach(([y, v], i, a) => {
-    Y.insertAdjacentHTML("beforeend", `<div class="yr ${i === a.length - 1 ? "last" : ""}"><div class="v">${v.toLocaleString("id-ID")}</div><div class="bar" style="height:${v / 1116 * 128}px"></div></div>`);
-    L.insertAdjacentHTML("beforeend", `<span>${y}</span>`);
-  });
   const tiers = [["Aman", 1.5, "var(--aman)", "74% hari"], ["Waspada", 5.9, "var(--waspada)", "21% hari"], ["Siaga", 13.8, "var(--siaga)", "5% hari"]];
   const T = document.getElementById("tiers"), scale = 100 / 17;
   tiers.forEach(([n, v, c, s]) => {
