@@ -145,7 +145,7 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
             Risiko banjir besok di Bandung Raya
           </h1>
           <p className="mt-4 max-w-[34rem] text-[16px] leading-relaxed text-ink-2">
-            Skor dihitung dari hujan 15 hari terakhir, kelembapan tanah, dan riwayat banjir tiap kabupaten/kota di
+            Skor dihitung dari hujan 14 hari terakhir, kelembapan tanah, dan riwayat banjir tiap kabupaten/kota di
             Jawa Barat. Diperbarui otomatis setiap 3 jam.
           </p>
         </div>
