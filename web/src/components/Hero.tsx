@@ -271,9 +271,6 @@ export function Hero({
     return () => ro.disconnect()
   }, [lebar, petaRef])
 
-  // Faktor yang sama dengan skor yang tampil: versi dengan laporan banjir bila pengguna melapor untuk wilayah ini.
-  const faktor = terpilih.adaLaporan ? terpilih.faktorLaporan : terpilih.faktor
-  const rincian = faktor && { faktor, masukan: terpilih.masukan, riwayat: terpilih.riwayat, adaLaporan: terpilih.adaLaporan }
 
   return (
     <section id="peta" aria-label="Status risiko banjir besok dan maket 3D Jawa Barat">
@@ -446,7 +443,6 @@ export function Hero({
                 label={`Status besok untuk ${terpilih.nama}`}
                 judul={info.judul}
                 saran={info.saran}
-                rincian={rincian}
                 catatan={
                   laporan ? (
                     <p className="mt-4 border-t border-ink/10 pt-4 text-[13px] leading-relaxed text-ink-2">

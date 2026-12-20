@@ -1,16 +1,7 @@
 import type { ReactNode } from 'react'
-import { angka, BULAN, persen, skor } from '../lib/format'
-import { MUSIM_HUJAN } from '../lib/model'
-import { NAIK, TURUN, WARNA } from '../lib/status'
-import type { Ambang, MasukanCuaca, Status } from '../lib/types'
-
-/** Bahan untuk bagian "yang paling menggeser skor" di kartu status. */
-export type Rincian = {
-  faktor: [string, number][]
-  masukan: MasukanCuaca
-  riwayat: number
-  adaLaporan: boolean
-}
+import { skor } from '../lib/format'
+import { WARNA } from '../lib/status'
+import type { Ambang, Status } from '../lib/types'
 
 type Props = {
   status: Status
@@ -19,7 +10,6 @@ type Props = {
   label: string
   judul: string
   saran?: string
-  rincian?: Rincian
   catatan?: ReactNode
   /** versi lebih padat untuk dipasang di samping maket 3D */
   ringkas?: boolean
@@ -133,86 +123,6 @@ function PapanDuga({ prob, ambang, status, tinggi }: { prob: number; ambang: Amb
   )
 }
 
-const LOKASI = 'Riwayat banjir wilayah'
-
-/** Keterangan singkat nilai yang dibaca model untuk satu kelompok faktor. */
-function keterangan(label: string, r: Rincian): string | null {
-  const m = r.masukan
-  const mm = (x: number) => `${angka(x, x > 0 && x < 10 ? 1 : 0)} mm`
-  switch (label) {
-    case 'Hujan hari ini':
-      return mm(m.precipitation_sum)
-    case 'Lama hujan hari ini':
-      return `${angka(m.precipitation_hours)} jam`
-    case 'Hujan kemarin':
-      return mm(m.hujan_kemarin)
-    case 'Hujan 3 hari':
-      return mm(m.hujan_3hari)
-    case 'Hujan 7 hari':
-      return mm(m.hujan_7hari)
-    case 'Hujan 14 hari':
-      return mm(m.hujan_14hari)
-    case 'Hari hujan beruntun':
-      return `${angka(m.hari_hujan_beruntun)} hari`
-    case 'Kelembapan tanah':
-      return `kadar air ${angka(m.soil_moisture_0_to_7cm_mean * 100)}%`
-    case 'Perubahan kelembapan tanah': {
-      const d = m.perubahan_tanah_3hari * 100
-      return Math.abs(d) < 0.05 ? 'stabil, 3 hari' : `${d > 0 ? 'naik' : 'turun'} ${angka(Math.abs(d), 1)} poin, 3 hari`
-    }
-    case 'Suhu rata-rata':
-      return `${angka(m.temperature_2m_mean, 1)} °C`
-    case 'Kelembapan udara':
-      return `${angka(m.relative_humidity_2m_mean)}%`
-    case 'Musim dan bulan':
-      return MUSIM_HUJAN.includes(m.bulan) ? `musim hujan` : BULAN[m.bulan - 1]
-    case LOKASI:
-      return `${persen(r.riwayat)} hari banjir`
-    case 'Laporan banjir terkini':
-      return r.adaLaporan ? 'ada hari ini' : 'belum ada hari ini'
-    default:
-      return null
-  }
-}
-
-/** Tiga faktor terbesar. "Wilayah" (identitas kab/kota) digabung dengan riwayat banjirnya: bagi warga keduanya
- *  sama-sama berarti "tempat ini memang sering banjir". */
-function FaktorUtama({ rincian }: { rincian: Rincian }) {
-  const total = new Map<string, number>()
-  for (const [label, nilai] of rincian.faktor) {
-    const k = label === 'Wilayah' ? LOKASI : label
-    total.set(k, (total.get(k) ?? 0) + nilai)
-  }
-  const utama = [...total].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3)
-  return (
-    <div className="mt-5 border-t border-ink/10 pt-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[13.5px] font-bold text-ink">Yang paling menggeser skor</h3>
-        <a href="#simulator" className="shrink-0 text-[12.5px] font-semibold text-sea-deep underline-offset-2 hover:underline">
-          Semua faktor
-        </a>
-      </div>
-      <ul className="mt-2.5 space-y-2">
-        {utama.map(([label, nilai]) => {
-          const ket = keterangan(label, rincian)
-          return (
-            <li key={label} className="flex items-baseline justify-between gap-3 text-[13.5px] leading-snug">
-              <span className="min-w-0" title={label === LOKASI ? 'Bagian hari 2020–2023 yang tercatat banjir di wilayah ini' : undefined}>
-                <span className="font-semibold text-ink">{label === LOKASI ? 'Riwayat banjir di sini' : label}</span>
-                {ket && <span className="text-muted"> · {ket}</span>}
-              </span>
-              <span className="angka flex shrink-0 items-center gap-1.5 font-semibold text-ink-2">
-                <span className="h-2 w-2 rounded-[2px]" style={{ background: nilai >= 0 ? NAIK : TURUN }} />
-                {nilai >= 0 ? 'naik' : 'turun'} {skor(Math.abs(nilai))}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-    </div>
-  )
-}
-
 /** "A, b, dan c." menjadi daftar langkah. Saran yang berupa kalimat penjelasan (Aman) tetap paragraf. */
 function pecahLangkah(saran: string): string[] | null {
   if (/\.\s/.test(saran)) return null
@@ -223,7 +133,7 @@ function pecahLangkah(saran: string): string[] | null {
   return bagian.length > 1 ? bagian : null
 }
 
-export function StatusCard({ status, prob, ambang, label, judul, saran, rincian, catatan, ringkas = false }: Props) {
+export function StatusCard({ status, prob, ambang, label, judul, saran, catatan, ringkas = false }: Props) {
   const w = WARNA[status]
   const langkah = saran ? pecahLangkah(saran) : null
   return (
@@ -255,8 +165,6 @@ export function StatusCard({ status, prob, ambang, label, judul, saran, rincian,
           <PapanDuga prob={prob} ambang={ambang} status={status} tinggi={ringkas ? 150 : 164} />
         </div>
       </div>
-
-      {rincian && rincian.faktor.length > 0 && <FaktorUtama rincian={rincian} />}
 
       {saran &&
         (langkah ? (
