@@ -23,7 +23,7 @@ const LANGKAH: { judul: string; isi: string; detail: string }[] = [
   {
     judul: 'Terbit otomatis',
     isi: 'GitHub Actions menjalankan semua langkah ini setiap 3 jam dan menerbitkan hasilnya sebagai berkas JSON.',
-    detail: 'Tidak ada server yang harus menyala terus; situs ini halaman statis di GitHub Pages.',
+    detail: 'Tidak ada server yang harus menyala terus; situs ini halaman statis di Cloudflare Pages, dengan salinan cadangan di GitHub Pages.',
   },
   {
     judul: 'Jalan di browser',
