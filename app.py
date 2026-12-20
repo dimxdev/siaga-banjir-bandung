@@ -373,20 +373,23 @@ with tab_prakiraan:
             m["skor"] = m.prob.map("{:.2f}".format)
             m["hujan"] = m.precipitation_sum.map("{:.1f}".format)
             tiang = pdk.Layer("ColumnLayer", data=m, get_position="[lon, lat]", get_elevation="tinggi",
-                              elevation_scale=1, radius=4200, disk_resolution=24, extruded=True,
+                              elevation_scale=1, radius=3000, disk_resolution=24, extruded=True,
                               get_fill_color="warna", pickable=True, auto_highlight=True,
                               highlight_color=[11, 31, 51, 90])
-            alas = pdk.Layer("ScatterplotLayer", data=m, get_position="[lon, lat]", get_radius=6500,
+            alas = pdk.Layer("ScatterplotLayer", data=m, get_position="[lon, lat]", get_radius=4500,
                              get_fill_color=[11, 31, 51, 18], stroked=False)
             st.pydeck_chart(pdk.Deck(
                 layers=[alas, tiang], map_style=pdk.map_styles.CARTO_LIGHT,
-                initial_view_state=pdk.ViewState(latitude=-7.25, longitude=107.62, zoom=7.25, pitch=50, bearing=-12),
-                tooltip={"html": "<b>{kabupaten_kota}</b><br/>{status} · skor {skor}<br/>Hujan hari ini {hujan} mm",
+                initial_view_state=pdk.ViewState(latitude=-7.25, longitude=107.62, zoom=7.25, pitch=50, bearing=-12,
+                                                 min_zoom=6.5, max_zoom=9),
+                tooltip={"html": "<b>{kabupaten_kota}</b><br/>{status} · skor {skor}<br/>Hujan hari ini {hujan} mm"
+                                 "<br/><span style='opacity:.7'>Satu tiang mewakili seluruh wilayah ini</span>",
                          "style": {"backgroundColor": "#0B1F33", "color": "white", "fontSize": "12px",
                                    "fontFamily": "Plus Jakarta Sans, sans-serif", "borderRadius": "8px"}}),
                 height=460)
-            html('<div class="note">Tinggi tiang mengikuti skor risiko, warnanya mengikuti status. '
-                 'Seret untuk menggeser, klik kanan lalu seret untuk memutar peta, dan arahkan kursor ke tiang untuk detail.</div>')
+            html('<div class="note">Setiap tiang mewakili <b>satu kabupaten/kota secara keseluruhan</b>, bukan area di bawah lingkarannya. '
+                 'Tinggi tiang mengikuti skor risiko dan warnanya mengikuti status. Seret untuk menggeser, klik kanan lalu seret '
+                 'untuk memutar, dan arahkan kursor ke tiang untuk detail.</div>')
         with daftar_col:
             html('<div style="font-weight:700; margin-bottom:6px">10 wilayah dengan skor tertinggi</div>')
             baris = ""
