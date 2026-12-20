@@ -1,3 +1,14 @@
 [theme]
-base = "dark"
-primaryColor = "#d62728"
+base = "light"
+primaryColor = "#0A8F9C"
+backgroundColor = "#F5F9FA"
+secondaryBackgroundColor = "#EAF3F5"
+textColor = "#0B1F33"
+font = "Plus Jakarta Sans:https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+headingFont = "Plus Jakarta Sans:https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+baseRadius = "medium"
+borderColor = "#DDE8EC"
+showWidgetBorder = true
+
+[client]
+toolbarMode = "minimal"

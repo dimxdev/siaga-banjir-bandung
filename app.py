@@ -1,4 +1,4 @@
-"""Siaga Banjir Bandung Raya: web app peringatan dini banjir per kab/kota di Jawa Barat.
+"""Siaga Banjir Bandung Raya: peringatan dini risiko banjir esok hari per kab/kota di Jawa Barat.
 
 Kelompok Dataforge, DATASCAPE Academy 2026.
 Menjalankan secara lokal:  streamlit run app.py
@@ -6,6 +6,7 @@ Menjalankan secara lokal:  streamlit run app.py
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import altair as alt
 import joblib
 import numpy as np
 import pandas as pd
@@ -35,19 +36,80 @@ KABKOTA = {
 BANDUNG_RAYA = ["Kabupaten Bandung", "Kota Bandung", "Kabupaten Bandung Barat", "Kota Cimahi"]
 VAR_CUACA = ["precipitation_sum", "precipitation_hours", "temperature_2m_mean",
              "relative_humidity_2m_mean", "soil_moisture_0_to_7cm_mean"]
+BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus",
+         "September", "Oktober", "November", "Desember"]
+HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
 
 STATUS = {
-    "Aman": {"emoji": "🟢", "warna": [49, 163, 84], "hex": "#31a354",
-             "saran": "Risiko banjir rendah. Tetap pantau informasi cuaca."},
-    "Waspada": {"emoji": "🟡", "warna": [253, 174, 107], "hex": "#e6900f",
-                "saran": "Risiko meningkat. Bersihkan saluran air, siapkan dokumen penting "
-                         "dalam wadah kedap air, pantau info BPBD."},
-    "Siaga": {"emoji": "🔴", "warna": [214, 39, 40], "hex": "#d62728",
-              "saran": "Risiko tinggi. Pindahkan barang berharga ke tempat tinggi, siapkan tas siaga, "
+    "Aman": {"hex": "#12B76A", "soft": "#E7F8EF", "rgb": [18, 183, 106],
+             "judul": "Risiko rendah",
+             "saran": "Tidak ada tanda bahaya dari pola cuaca. Tetap pantau informasi BMKG."},
+    "Waspada": {"hex": "#F79009", "soft": "#FFF4E5", "rgb": [247, 144, 9],
+                "judul": "Risiko meningkat",
+                "saran": "Bersihkan saluran air di sekitar rumah, simpan dokumen penting dalam wadah "
+                         "kedap air, dan pantau kanal informasi BPBD."},
+    "Siaga": {"hex": "#F04438", "soft": "#FEECEB", "rgb": [240, 68, 56],
+              "judul": "Risiko tinggi",
+              "saran": "Pindahkan barang berharga ke tempat yang lebih tinggi, siapkan tas siaga, "
                        "kenali jalur evakuasi, dan ikuti arahan BPBD setempat."},
 }
 
+CSS = """
+<style>
+.block-container {padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1240px;}
+header[data-testid="stHeader"] {background: transparent;}
+h1, h2, h3 {letter-spacing: -0.02em;}
+.topbar {display:flex; justify-content:space-between; align-items:flex-end; gap:16px;
+         padding-bottom:18px; border-bottom:1px solid #DDE8EC; margin-bottom:28px; flex-wrap:wrap;}
+.brand {font-size:1.55rem; font-weight:800; color:#0B1F33; letter-spacing:-0.03em; line-height:1.1;}
+.brand span {color:#0A8F9C;}
+.brand-sub {font-size:0.9rem; color:#4A6272; margin-top:4px;}
+.stamp {font-size:0.82rem; color:#4A6272; text-align:right; line-height:1.5;}
+.stamp b {color:#0B1F33;}
+.eyebrow {font-size:0.85rem; font-weight:600; color:#0A8F9C; margin-bottom:6px;}
+.hero-title {font-size:2.5rem; font-weight:800; line-height:1.08; color:#0B1F33;
+             letter-spacing:-0.035em; margin:0 0 6px 0;}
+.hero-lead {font-size:1.02rem; color:#4A6272; max-width:560px; margin-bottom:14px;}
+.status-panel {border-radius:20px; padding:26px 28px; margin-top:4px;}
+.status-label {font-size:0.85rem; font-weight:600; opacity:0.9;}
+.status-word {font-size:3.1rem; font-weight:800; letter-spacing:-0.04em; line-height:1; margin:6px 0 4px;}
+.status-sub {font-size:1.05rem; font-weight:600; color:#0B1F33;}
+.status-advice {font-size:0.95rem; color:#24394A; margin-top:14px; line-height:1.55;}
+.scale {margin-top:20px;}
+.scale-track {position:relative; height:10px; border-radius:6px; overflow:hidden; display:flex;}
+.scale-marker {position:relative; height:0;}
+.scale-marker div {position:absolute; top:-17px; width:4px; height:24px; background:#0B1F33;
+                   border-radius:2px; transform:translateX(-2px);}
+.scale-legend {display:flex; justify-content:space-between; font-size:0.75rem; color:#4A6272; margin-top:10px;}
+.factor-grid {display:grid; grid-template-columns:1fr 1fr; gap:12px;}
+.factor {background:#FFFFFF; border:1px solid #DDE8EC; border-radius:14px; padding:14px 16px;}
+.factor-k {font-size:0.78rem; color:#4A6272;}
+.factor-v {font-size:1.45rem; font-weight:700; color:#0B1F33; letter-spacing:-0.02em;}
+.factor-v small {font-size:0.8rem; font-weight:500; color:#4A6272;}
+.section-title {font-size:1.35rem; font-weight:800; color:#0B1F33; margin:40px 0 4px; letter-spacing:-0.02em;}
+.section-lead {font-size:0.92rem; color:#4A6272; margin-bottom:16px;}
+.region {background:#FFFFFF; border:1px solid #DDE8EC; border-radius:16px; padding:16px 18px; height:100%;}
+.region-name {font-size:0.85rem; color:#4A6272; font-weight:500;}
+.region-status {font-size:1.35rem; font-weight:800; margin-top:2px; letter-spacing:-0.02em;}
+.region-meta {font-size:0.8rem; color:#4A6272; margin-top:6px;}
+.dot {display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; vertical-align:middle;}
+.rank-row {display:flex; justify-content:space-between; align-items:center; padding:9px 2px;
+           border-bottom:1px solid #EAF1F3; font-size:0.9rem;}
+.rank-row:last-child {border-bottom:none;}
+.rank-score {font-variant-numeric: tabular-nums; color:#4A6272; font-size:0.85rem;}
+.note {font-size:0.8rem; color:#4A6272; line-height:1.55; margin-top:6px;}
+.footer {margin-top:48px; padding-top:18px; border-top:1px solid #DDE8EC; font-size:0.8rem;
+         color:#4A6272; line-height:1.6;}
+div[data-testid="stTabs"] button p {font-weight:600; font-size:0.95rem;}
+@media (max-width: 640px) {
+  .hero-title {font-size:1.9rem;}
+  .status-word {font-size:2.4rem;}
+}
+</style>
+"""
 
+
+# ----------------------------------------------------------------------------- data & model
 @st.cache_resource
 def muat_model():
     pre = joblib.load(ROOT / "models" / "preprocessor.joblib")
@@ -55,9 +117,9 @@ def muat_model():
     return pre, mdl
 
 
-@st.cache_data(ttl=3600, show_spinner="Mengambil data cuaca terbaru dari Open-Meteo…")
+@st.cache_data(ttl=3600, show_spinner="Mengambil data cuaca terbaru…")
 def ambil_cuaca():
-    """Cuaca harian 15 hari terakhir + hari ini + 2 hari ke depan untuk 27 kab/kota (satu request)."""
+    """Cuaca harian 15 hari terakhir, hari ini, dan 2 hari ke depan untuk 27 kab/kota (satu request)."""
     nama = list(KABKOTA)
     r = requests.get(
         "https://api.open-meteo.com/v1/forecast",
@@ -123,178 +185,215 @@ def prediksi(baris, pre, mdl):
     return prob, status
 
 
-def kartu_status(judul, status, prob, catatan=""):
+# ----------------------------------------------------------------------------- komponen tampilan
+def tanggal_id(d):
+    return f"{HARI[d.weekday()]}, {d.day} {BULAN[d.month - 1]} {d.year}"
+
+
+def html(s):
+    st.markdown(s, unsafe_allow_html=True)
+
+
+def panel_status(status, prob, label, thr_w, thr_s):
     s = STATUS[status]
-    st.markdown(
-        f"""<div style="border-left:8px solid {s['hex']};padding:14px 18px;border-radius:8px;
-        background:rgba(127,127,127,0.08);margin-bottom:8px">
-        <div style="font-size:0.95rem;opacity:0.8">{judul}</div>
-        <div style="font-size:2rem;font-weight:700;color:{s['hex']}">{s['emoji']} {status.upper()}</div>
-        <div style="font-size:0.9rem">Skor risiko model: <b>{prob:.2f}</b>{catatan}</div>
-        <div style="font-size:0.9rem;margin-top:6px">{s['saran']}</div></div>""",
-        unsafe_allow_html=True,
-    )
+    w1, w2 = thr_w * 100, (thr_s - thr_w) * 100
+    pos = min(max(prob, 0.0), 1.0) * 100
+    html(f"""
+    <div class="status-panel" style="background:{s['soft']}; border:1px solid {s['hex']}40">
+      <div class="status-label" style="color:{s['hex']}">{label}</div>
+      <div class="status-word" style="color:{s['hex']}">{status}</div>
+      <div class="status-sub">{s['judul']}</div>
+      <div class="scale">
+        <div class="scale-track">
+          <div style="width:{w1}%; background:{STATUS['Aman']['hex']}"></div>
+          <div style="width:{w2}%; background:{STATUS['Waspada']['hex']}"></div>
+          <div style="flex:1; background:{STATUS['Siaga']['hex']}"></div>
+        </div>
+        <div class="scale-marker"><div style="left:{pos}%"></div></div>
+        <div class="scale-legend"><span>Aman</span><span>Skor model {prob:.2f}</span><span>Siaga</span></div>
+      </div>
+      <div class="status-advice">{s['saran']}</div>
+    </div>""")
 
 
-# ----------------------------------------------------------------------------- UI
-st.set_page_config(page_title="Siaga Banjir Bandung Raya", page_icon="🌧️", layout="wide")
+def kotak_faktor(items):
+    isi = "".join(f'<div class="factor"><div class="factor-k">{k}</div>'
+                  f'<div class="factor-v">{v}</div></div>' for k, v in items)
+    html(f'<div class="factor-grid">{isi}</div>')
+
+
+def grafik_hujan(d, hari_ini):
+    d = d.reset_index()[["tanggal", "precipitation_sum"]].copy()
+    d["jenis"] = np.where(d.tanggal.dt.date > hari_ini, "Prakiraan",
+                          np.where(d.tanggal.dt.date == hari_ini, "Hari ini", "Tercatat"))
+    warna = alt.Scale(domain=["Tercatat", "Hari ini", "Prakiraan"], range=["#9FD3D8", "#0A8F9C", "#D5E6EA"])
+    return (alt.Chart(d, title=alt.Title("Curah hujan harian di wilayah ini", anchor="start",
+                                         fontSize=13, fontWeight=700, color="#0B1F33"))
+            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, size=14)
+            .encode(x=alt.X("tanggal:T", title=None, axis=alt.Axis(format="%d %b", labelColor="#4A6272",
+                                                                   grid=False, domainColor="#DDE8EC",
+                                                                   tickColor="#DDE8EC")),
+                    y=alt.Y("precipitation_sum:Q", title="mm/hari",
+                            axis=alt.Axis(labelColor="#4A6272", titleColor="#4A6272", gridColor="#EAF1F3",
+                                          domain=False, ticks=False)),
+                    color=alt.Color("jenis:N", scale=warna, legend=alt.Legend(orient="bottom", title=None,
+                                                                             labelColor="#4A6272")),
+                    tooltip=[alt.Tooltip("tanggal:T", title="Tanggal", format="%d %b %Y"),
+                             alt.Tooltip("precipitation_sum:Q", title="Hujan (mm)", format=".1f"),
+                             alt.Tooltip("jenis:N", title="Data")])
+            .properties(height=230)
+            .configure_view(strokeWidth=0)
+            .configure(font="Plus Jakarta Sans"))
+
+
+# ----------------------------------------------------------------------------- halaman
+st.set_page_config(page_title="Siaga Banjir Bandung Raya", page_icon="💧", layout="wide",
+                   initial_sidebar_state="collapsed")
+html(CSS)
 pre, mdl = muat_model()
-
-st.title("🌧️ Siaga Banjir Bandung Raya")
-st.caption("Peringatan dini risiko banjir **besok** untuk 27 kabupaten/kota di Jawa Barat, "
-           "dengan fokus Bandung Raya. Dibuat oleh Kelompok Dataforge, DATASCAPE Academy 2026.")
-
-tab_peta, tab_detail, tab_sim, tab_info = st.tabs(
-    ["🗺️ Peta Risiko Besok", "📍 Detail Wilayah", "🧪 Simulasi Manual", "ℹ️ Tentang Model"])
-
-# --- data live
-data_ok = True
-try:
-    cuaca, waktu_ambil = ambil_cuaca()
-except Exception as e:  # noqa: BLE001
-    data_ok = False
-    pesan_error = str(e)
+THR_W, THR_S = mdl["thr_waspada"], mdl["thr_siaga"]
 
 hari_ini = datetime.now(WIB).date()
 besok = hari_ini + timedelta(days=1)
 
-with st.sidebar:
-    st.header("⚙️ Pengaturan")
-    st.write(f"Hari ini: **{hari_ini:%d %b %Y}**")
-    st.write(f"Prediksi untuk: **{besok:%d %b %Y}**")
-    laporan = st.multiselect(
-        "Wilayah yang **hari ini** sudah dilaporkan banjir (opsional)",
-        list(KABKOTA), help="Banjir luapan sungai sering berlanjut beberapa hari. Isi dari info BPBD/berita hari ini.")
-    if st.button("🔄 Ambil ulang data cuaca"):
-        ambil_cuaca.clear()
-        st.rerun()
-    st.divider()
-    st.caption("Data cuaca: Open-Meteo (model prakiraan). Data banjir latih: BNPB/BPBD Jabar 2020–2025.")
+try:
+    cuaca, waktu_ambil = ambil_cuaca()
+    data_ok, pesan_error = True, ""
+except Exception as e:  # noqa: BLE001
+    data_ok, pesan_error, waktu_ambil = False, str(e), None
 
-if data_ok:
-    fitur = hitung_fitur(cuaca)
-    hari = fitur[fitur.tanggal.dt.date == hari_ini].copy()
-    if hari.empty:  # jaga-jaga jika zona waktu API berbeda
-        hari = fitur.groupby("kabupaten_kota").tail(3).groupby("kabupaten_kota").head(1).copy()
-    hari["banjir_hari_ini"] = hari.kabupaten_kota.isin(laporan).astype(int)
-    hari["banjir_7hari_terakhir"] = hari["banjir_hari_ini"]
-    hari["prob"], hari["status"] = prediksi(hari, pre, mdl)
-    hari["lat"] = hari.kabupaten_kota.map(lambda n: KABKOTA[n][0])
-    hari["lon"] = hari.kabupaten_kota.map(lambda n: KABKOTA[n][1])
+stamp = (f"Data cuaca diperbarui <b>{waktu_ambil:%H.%M} WIB</b><br>Sumber: Open-Meteo"
+         if data_ok else "Data cuaca belum tersedia")
+html(f"""
+<div class="topbar">
+  <div><div class="brand">Siaga<span>Banjir</span></div>
+       <div class="brand-sub">Peringatan dini risiko banjir untuk Bandung Raya dan Jawa Barat</div></div>
+  <div class="stamp">{stamp}</div>
+</div>""")
 
-# ============================================================== TAB 1: PETA
-with tab_peta:
+tab_prakiraan, tab_sim, tab_metode = st.tabs(["Prakiraan besok", "Simulasi", "Metodologi"])
+
+# ============================================================== PRAKIRAAN
+with tab_prakiraan:
     if not data_ok:
-        st.error(f"Gagal mengambil data cuaca ({pesan_error}). Coba lagi nanti, atau pakai tab Simulasi Manual.")
+        st.error(f"Data cuaca gagal diambil ({pesan_error}). Muat ulang halaman beberapa menit lagi, "
+                 "atau pakai tab Simulasi untuk mencoba model dengan data sendiri.")
     else:
-        hitung = hari.status.value_counts()
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("🔴 Siaga", int(hitung.get("Siaga", 0)))
-        c2.metric("🟡 Waspada", int(hitung.get("Waspada", 0)))
-        c3.metric("🟢 Aman", int(hitung.get("Aman", 0)))
-        c4.metric("Data diperbarui", waktu_ambil.strftime("%H:%M WIB"))
+        fitur = hitung_fitur(cuaca)
+        hari = fitur[fitur.tanggal.dt.date == hari_ini].copy()
+        if hari.empty:
+            hari = fitur.groupby("kabupaten_kota").tail(3).groupby("kabupaten_kota").head(1).copy()
 
-        st.subheader("Bandung Raya")
-        cols = st.columns(4)
-        for col, n in zip(cols, BANDUNG_RAYA):
-            r = hari[hari.kabupaten_kota == n].iloc[0]
-            with col:
-                kartu_status(n, r.status, r.prob, f"<br>Hujan hari ini: <b>{r.precipitation_sum:.1f} mm</b>")
-
-        st.subheader("Peta risiko banjir besok, Jawa Barat")
-        hari["warna"] = hari.status.map(lambda s: STATUS[s]["warna"] + [200])
-        hari["radius"] = 5000 + hari.prob * 15000
-        hari["prob_txt"] = hari.prob.map("{:.2f}".format)
-        hari["hujan_txt"] = hari.precipitation_sum.map("{:.1f}".format)
-        hari["hujan3_txt"] = hari.hujan_3hari.map("{:.1f}".format)
-        layer = pdk.Layer("ScatterplotLayer", data=hari, get_position="[lon, lat]", get_fill_color="warna",
-                          get_radius="radius", pickable=True, stroked=True, get_line_color=[40, 40, 40],
-                          line_width_min_pixels=1, radius_min_pixels=7)
-        st.pydeck_chart(pdk.Deck(
-            layers=[layer], map_style=None,
-            initial_view_state=pdk.ViewState(latitude=-6.9, longitude=107.6, zoom=7.2),
-            tooltip={"html": "<b>{kabupaten_kota}</b><br>Status: {status}<br>Skor: {prob_txt}"
-                             "<br>Hujan hari ini: {hujan_txt} mm<br>Hujan 3 hari: {hujan3_txt} mm"}))
-        st.caption("Ukuran lingkaran = skor risiko. Arahkan kursor ke lingkaran untuk melihat detail.")
-
-        tabel = (hari.sort_values("prob", ascending=False)
-                 [["kabupaten_kota", "status", "prob", "precipitation_sum", "hujan_3hari", "hujan_7hari",
-                   "soil_moisture_0_to_7cm_mean"]]
-                 .rename(columns={"kabupaten_kota": "Kab/Kota", "status": "Status", "prob": "Skor risiko",
-                                  "precipitation_sum": "Hujan hari ini (mm)", "hujan_3hari": "Hujan 3 hari (mm)",
-                                  "hujan_7hari": "Hujan 7 hari (mm)",
-                                  "soil_moisture_0_to_7cm_mean": "Kelembapan tanah (m³/m³)"}))
-        st.dataframe(tabel.style.format({"Skor risiko": "{:.2f}", "Hujan hari ini (mm)": "{:.1f}",
-                                         "Hujan 3 hari (mm)": "{:.1f}", "Hujan 7 hari (mm)": "{:.1f}",
-                                         "Kelembapan tanah (m³/m³)": "{:.3f}"}),
-                     hide_index=True, width="stretch")
-
-# ============================================================== TAB 2: DETAIL
-with tab_detail:
-    if not data_ok:
-        st.error("Data cuaca belum tersedia.")
-    else:
-        pilih = st.selectbox("Pilih kabupaten/kota", list(KABKOTA), index=list(KABKOTA).index("Kabupaten Bandung"))
-        r = hari[hari.kabupaten_kota == pilih].iloc[0]
-        kiri, kanan = st.columns([1, 2])
+        kiri, kanan = st.columns([1.05, 1], gap="large")
         with kiri:
-            kartu_status(f"Risiko banjir {pilih}, {besok:%d %b %Y}", r.status, r.prob)
-            st.markdown("**Faktor utama hari ini**")
-            st.write(f"- Hujan hari ini: **{r.precipitation_sum:.1f} mm** ({r.precipitation_hours:.0f} jam)")
-            st.write(f"- Hujan 3 hari terakhir: **{r.hujan_3hari:.1f} mm**")
-            st.write(f"- Hujan 14 hari terakhir: **{r.hujan_14hari:.1f} mm**")
-            st.write(f"- Hari hujan beruntun: **{int(r.hari_hujan_beruntun)} hari**")
-            st.write(f"- Kelembapan tanah: **{r.soil_moisture_0_to_7cm_mean:.3f} m³/m³**")
-            st.write(f"- Musim hujan: **{'ya' if r.musim_hujan else 'tidak'}**")
-            st.write(f"- Kerawanan historis wilayah: **{pre['rawan_historis'].get(pilih, 0):.1%}** hari banjir (2020–2023)")
+            html(f'<div class="eyebrow">Prakiraan untuk {tanggal_id(besok)}</div>'
+                 '<div class="hero-title">Seberapa besar risiko banjir di wilayahmu besok?</div>'
+                 '<div class="hero-lead">Dihitung dari hujan 14 hari terakhir, kelembapan tanah, musim, '
+                 'dan riwayat banjir tiap kabupaten/kota sejak 2020.</div>')
+            pilih = st.selectbox("Pilih wilayah", list(KABKOTA), index=list(KABKOTA).index("Kabupaten Bandung"))
+            with st.expander("Ada laporan banjir hari ini? Tandai wilayahnya"):
+                laporan = st.multiselect(
+                    "Wilayah yang hari ini sudah dilaporkan banjir (dari BPBD atau berita)", list(KABKOTA),
+                    placeholder="Pilih kabupaten/kota",
+                    help="Banjir luapan sungai sering berlanjut beberapa hari, sehingga laporan hari ini "
+                         "menaikkan risiko esok hari.")
+            hari["banjir_hari_ini"] = hari.kabupaten_kota.isin(laporan).astype(int)
+            hari["banjir_7hari_terakhir"] = hari["banjir_hari_ini"]
+            hari["prob"], hari["status"] = prediksi(hari, pre, mdl)
+            hari = hari.set_index("kabupaten_kota")
+            r = hari.loc[pilih]
+            panel_status(r.status, r.prob, f"Status {pilih}", THR_W, THR_S)
         with kanan:
-            d = fitur[fitur.kabupaten_kota == pilih].set_index("tanggal")
-            grafik = pd.DataFrame({"Hujan harian (mm)": d.precipitation_sum})
-            st.markdown("**Curah hujan 15 hari terakhir + prakiraan**")
-            st.bar_chart(grafik, color="#3182bd", height=280)
-            st.caption("Batang setelah hari ini adalah prakiraan Open-Meteo.")
+            html('<div style="height:6px"></div>')
+            kotak_faktor([
+                ("Hujan hari ini", f"{r.precipitation_sum:.1f} <small>mm · {r.precipitation_hours:.0f} jam</small>"),
+                ("Hujan 3 hari terakhir", f"{r.hujan_3hari:.0f} <small>mm</small>"),
+                ("Hujan 14 hari terakhir", f"{r.hujan_14hari:.0f} <small>mm</small>"),
+                ("Hari hujan beruntun", f"{int(r.hari_hujan_beruntun)} <small>hari</small>"),
+                ("Kelembapan tanah", f"{r.soil_moisture_0_to_7cm_mean:.2f} <small>m³/m³</small>"),
+                ("Riwayat banjir wilayah", f"{pre['rawan_historis'].get(pilih, 0):.1%} <small>hari, 2020–2023</small>"),
+            ])
+            html('<div style="height:18px"></div>')
+            st.altair_chart(grafik_hujan(fitur[fitur.kabupaten_kota == pilih].set_index("tanggal"), hari_ini),
+                            width="stretch")
 
-            # risiko ke depan: pakai prakiraan hari esok untuk menghitung risiko lusa
-            depan = fitur[(fitur.kabupaten_kota == pilih) & (fitur.tanggal.dt.date >= hari_ini)].copy()
-            depan["banjir_hari_ini"] = 0
-            depan["banjir_7hari_terakhir"] = 0
-            depan.loc[depan.tanggal.dt.date == hari_ini, ["banjir_hari_ini", "banjir_7hari_terakhir"]] = int(pilih in laporan)
-            depan["prob"], depan["status"] = prediksi(depan, pre, mdl)
-            depan["Untuk tanggal"] = (depan.tanggal + pd.Timedelta(days=1)).dt.strftime("%d %b %Y")
-            depan["Status"] = depan.status.map(lambda s: f"{STATUS[s]['emoji']} {s}")
-            st.markdown("**Perkiraan risiko beberapa hari ke depan** (makin jauh, makin tidak pasti)")
-            st.dataframe(depan[["Untuk tanggal", "Status", "prob"]].rename(columns={"prob": "Skor risiko"})
-                         .style.format({"Skor risiko": "{:.2f}"}), hide_index=True, width="stretch")
+        # --- Bandung Raya
+        html('<div class="section-title">Bandung Raya</div>'
+             '<div class="section-lead">Empat wilayah di cekungan Bandung yang dilalui Sungai Citarum dan anak-anak sungainya.</div>')
+        cols = st.columns(4, gap="small")
+        for col, n in zip(cols, BANDUNG_RAYA):
+            x = hari.loc[n]
+            s = STATUS[x.status]
+            with col:
+                html(f"""<div class="region">
+                  <div class="region-name">{n}</div>
+                  <div class="region-status" style="color:{s['hex']}"><span class="dot" style="background:{s['hex']}"></span>{x.status}</div>
+                  <div class="region-meta">Skor {x.prob:.2f} · hujan hari ini {x.precipitation_sum:.1f} mm</div>
+                </div>""")
 
-# ============================================================== TAB 3: SIMULASI
+        # --- Jawa Barat
+        jml = hari.status.value_counts()
+        html('<div class="section-title">Jawa Barat</div>'
+             f'<div class="section-lead">{int(jml.get("Siaga", 0))} wilayah Siaga, '
+             f'{int(jml.get("Waspada", 0))} Waspada, dan {int(jml.get("Aman", 0))} Aman untuk {tanggal_id(besok)}.</div>')
+        peta_col, daftar_col = st.columns([1.6, 1], gap="large")
+        with peta_col:
+            m = hari.reset_index()
+            m["lat"] = m.kabupaten_kota.map(lambda n: KABKOTA[n][0])
+            m["lon"] = m.kabupaten_kota.map(lambda n: KABKOTA[n][1])
+            m["warna"] = m.status.map(lambda s: STATUS[s]["rgb"] + [215])
+            m["radius"] = 4500 + m.prob * 14000
+            m["skor"] = m.prob.map("{:.2f}".format)
+            m["hujan"] = m.precipitation_sum.map("{:.1f}".format)
+            layer = pdk.Layer("ScatterplotLayer", data=m, get_position="[lon, lat]", get_fill_color="warna",
+                              get_radius="radius", pickable=True, stroked=True, get_line_color=[255, 255, 255],
+                              line_width_min_pixels=2, radius_min_pixels=7)
+            st.pydeck_chart(pdk.Deck(
+                layers=[layer], map_style=pdk.map_styles.CARTO_LIGHT,
+                initial_view_state=pdk.ViewState(latitude=-6.85, longitude=107.62, zoom=7.4),
+                tooltip={"html": "<b>{kabupaten_kota}</b><br/>{status} · skor {skor}<br/>Hujan hari ini {hujan} mm",
+                         "style": {"backgroundColor": "#0B1F33", "color": "white", "fontSize": "12px",
+                                   "fontFamily": "Plus Jakarta Sans, sans-serif", "borderRadius": "8px"}}),
+                height=440)
+            html('<div class="note">Ukuran lingkaran mengikuti skor risiko. Arahkan kursor ke lingkaran untuk detail.</div>')
+        with daftar_col:
+            html('<div style="font-weight:700; margin-bottom:6px">10 wilayah dengan skor tertinggi</div>')
+            baris = ""
+            for n, x in hari.sort_values("prob", ascending=False).head(10).iterrows():
+                c = STATUS[x.status]["hex"]
+                baris += (f'<div class="rank-row"><span><span class="dot" style="background:{c}"></span>{n}</span>'
+                          f'<span class="rank-score">{x.prob:.2f}</span></div>')
+            html(baris)
+
+# ============================================================== SIMULASI
 with tab_sim:
-    st.markdown("Masukkan kondisi cuaca sendiri untuk melihat bagaimana model menilai risiko banjir esok hari.")
-    with st.form("simulasi"):
-        a, b, c = st.columns(3)
+    html('<div class="section-title" style="margin-top:12px">Coba skenario cuaca sendiri</div>'
+         '<div class="section-lead">Atur kondisi cuaca hari ini, lalu lihat status yang diberikan model untuk esok hari.</div>')
+    with st.form("simulasi", border=True):
+        a, b, c = st.columns(3, gap="large")
         with a:
             s_kab = st.selectbox("Kabupaten/kota", list(KABKOTA), index=3)
-            s_bulan = st.selectbox("Bulan", list(range(1, 13)), index=11,
-                                   format_func=lambda m: ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu",
-                                                          "Sep", "Okt", "Nov", "Des"][m - 1])
+            s_bulan = st.selectbox("Bulan", list(range(1, 13)), index=11, format_func=lambda x: BULAN[x - 1])
             s_banjir = st.checkbox("Hari ini sudah ada laporan banjir")
-            s_banjir7 = st.slider("Jumlah hari banjir 7 hari terakhir", 0, 7, int(s_banjir))
+            s_banjir7 = st.slider("Jumlah hari banjir dalam 7 hari terakhir", 0, 7, 0)
+            s_suhu = st.slider("Suhu rata-rata (°C)", 15.0, 32.0, 24.0, 0.5)
+            s_rh = st.slider("Kelembapan udara (%)", 40, 100, 85)
         with b:
             s_hujan = st.slider("Hujan hari ini (mm)", 0.0, 150.0, 30.0, 0.5)
             s_jam = st.slider("Lama hujan hari ini (jam)", 0, 24, 8)
             s_kemarin = st.slider("Hujan kemarin (mm)", 0.0, 150.0, 15.0, 0.5)
-            s_3 = st.slider("Total hujan 3 hari terakhir (mm), termasuk hari ini", 0.0, 400.0, 60.0, 1.0)
+            s_3 = st.slider("Total hujan 3 hari terakhir (mm)", 0.0, 400.0, 60.0, 1.0)
         with c:
             s_7 = st.slider("Total hujan 7 hari (mm)", 0.0, 600.0, 110.0, 1.0)
             s_14 = st.slider("Total hujan 14 hari (mm)", 0.0, 900.0, 180.0, 1.0)
             s_beruntun = st.slider("Hari hujan beruntun", 0, 30, 4)
             s_tanah = st.slider("Kelembapan tanah (m³/m³)", 0.10, 0.50, 0.40, 0.005)
-            s_dtanah = st.slider("Perubahan kelembapan tanah 3 hari", -0.15, 0.15, 0.02, 0.005)
-            s_suhu = st.slider("Suhu rata-rata (°C)", 15.0, 32.0, 24.0, 0.5)
-            s_rh = st.slider("Kelembapan udara (%)", 40, 100, 85)
-        kirim = st.form_submit_button("🔮 Prediksi risiko banjir besok", type="primary")
+            s_dtanah = st.slider("Perubahan kelembapan tanah, 3 hari", -0.15, 0.15, 0.02, 0.005)
+        kirim = st.form_submit_button("Hitung risiko", type="primary")
     if kirim:
-        if s_3 < s_hujan + s_kemarin or s_7 < s_3 or s_14 < s_7:
-            st.warning("Catatan: total hujan 3/7/14 hari sebaiknya tidak lebih kecil dari periode yang lebih pendek.")
+        if s_3 < s_hujan or s_7 < s_3 or s_14 < s_7:
+            st.warning("Total hujan periode panjang lebih kecil dari periode pendek. Hasil tetap dihitung, "
+                       "tapi skenario ini tidak mungkin terjadi.")
         baris = pd.DataFrame([{
             "kabupaten_kota": s_kab, "precipitation_sum": s_hujan, "precipitation_hours": s_jam,
             "temperature_2m_mean": s_suhu, "relative_humidity_2m_mean": s_rh,
@@ -306,43 +405,49 @@ with tab_sim:
             "banjir_7hari_terakhir": max(s_banjir7, int(s_banjir)),
         }])
         p, s = prediksi(baris, pre, mdl)
-        kartu_status(f"Hasil prediksi untuk {s_kab}", s[0], p[0])
-        st.caption(f"Ambang status: Waspada ≥ {mdl['thr_waspada']:.2f}, Siaga ≥ {mdl['thr_siaga']:.2f}.")
+        kol, _ = st.columns([1.2, 1])
+        with kol:
+            panel_status(s[0], p[0], f"Hasil simulasi untuk {s_kab}", THR_W, THR_S)
 
-# ============================================================== TAB 4: TENTANG
-with tab_info:
-    st.markdown(f"""
-### Cara kerja
-1. Mengambil cuaca harian 27 kab/kota Jawa Barat dari **Open-Meteo**: hujan, lama hujan, suhu, kelembapan udara, dan kelembapan tanah.
-2. Menghitung fitur yang sama dengan saat pelatihan: akumulasi hujan 3/7/14 hari, hari hujan beruntun, perubahan kelembapan tanah, musim, dan kerawanan historis wilayah.
-3. Model **Random Forest** menghitung skor risiko banjir **esok hari**, lalu skor diubah menjadi status:
-   - 🟢 **Aman**: skor < {mdl['thr_waspada']:.2f}
-   - 🟡 **Waspada**: {mdl['thr_waspada']:.2f} ≤ skor < {mdl['thr_siaga']:.2f}
-   - 🔴 **Siaga**: skor ≥ {mdl['thr_siaga']:.2f}
+# ============================================================== METODOLOGI
+with tab_metode:
+    k1, k2 = st.columns([1.15, 1], gap="large")
+    with k1:
+        st.markdown(f"""
+#### Cara kerja
+1. Mengambil cuaca harian 27 kabupaten/kota Jawa Barat dari Open-Meteo: hujan, lama hujan, suhu, kelembapan udara, dan kelembapan tanah.
+2. Menghitung fitur yang sama dengan saat pelatihan: akumulasi hujan 3, 7, dan 14 hari, hari hujan beruntun, perubahan kelembapan tanah, musim, dan riwayat banjir wilayah.
+3. Model Random Forest memberi skor risiko banjir esok hari. Skor di bawah {THR_W:.2f} berstatus **Aman**, {THR_W:.2f} sampai {THR_S:.2f} **Waspada**, dan {THR_S:.2f} ke atas **Siaga**.
 
-### Data & pelatihan
-- **Kejadian banjir:** 4.224 laporan banjir Jawa Barat 2020–2025 dari DIBI BNPB & BPBD Jabar (dataset Mendeley, Saputra dkk., CC BY 4.0).
-- **Cuaca historis:** Open-Meteo ERA5, 2020–2025, 27 kab/kota (59.184 hari-wilayah).
-- Dilatih pada 2020–2023, ambang dipilih pada 2024, dan diuji pada **2025** (data yang tidak pernah dilihat model).
+#### Data
+- **Kejadian banjir:** 4.224 laporan banjir Jawa Barat 2020–2025 dari DIBI BNPB dan BPBD Jawa Barat (Saputra dkk., Mendeley Data, CC BY 4.0).
+- **Cuaca historis:** Open-Meteo ERA5 2020–2025 untuk 27 kabupaten/kota, 59.184 hari-wilayah.
+- Model dilatih pada 2020–2023, ambang status dipilih pada 2024, lalu diuji pada 2025 yang tidak pernah dilihat model.
 
-### Hasil uji (tahun 2025)
-| Model | Recall | F1 | PR-AUC |
-|---|---|---|---|
-| Logistic Regression | 0,13 | 0,12 | 0,079 |
-| Gradient Boosting | 0,22 | 0,16 | 0,084 |
-| Random Forest | 0,27 | 0,16 | 0,086 |
-| **Random Forest + info banjir terkini (dipakai)** | 0,23 | **0,17** | **0,100** |
-
-- Hari berstatus **Siaga** benar-benar banjir 13,8% kali, sekitar **4,6×** rata-rata (3,0%).
-- Status Waspada + Siaga menangkap **64%** hari banjir, padahal hanya mencakup 26% hari.
-- Di **Kabupaten Bandung**, 20 dari 23 hari banjir pada 2025 sudah berstatus Waspada/Siaga sehari sebelumnya.
-
-### Keterbatasan
-- Ini **alat bantu kewaspadaan**, bukan peringatan resmi. Ikuti selalu informasi **BMKG** dan **BPBD**.
-- Model hanya melihat cuaca. Tinggi muka air sungai, drainase, dan sampah tidak masuk data, sehingga peringatan palsu masih cukup sering.
-- Model dilatih dengan data reanalisis ERA5, sedangkan aplikasi memakai data prakiraan Open-Meteo. Nilainya bisa sedikit berbeda.
-- Satu titik koordinat mewakili satu kab/kota, jadi hujan lokal di satu kecamatan bisa tidak tertangkap.
-
-### Tim Dataforge
-Dimas Brotowali H (ketua) · Muhammad Fikrul Basya · Wafa Abdullah Nurbani Adam · Ahmad Hilman Alhafizh
+#### Keterbatasan
+- Ini alat bantu kewaspadaan, **bukan peringatan resmi**. Selalu ikuti informasi BMKG dan BPBD.
+- Model hanya membaca cuaca. Tinggi muka air sungai, drainase, dan sampah tidak ada di data, jadi peringatan palsu masih cukup sering.
+- Pelatihan memakai data reanalisis ERA5, sedangkan aplikasi memakai prakiraan Open-Meteo, sehingga nilainya bisa sedikit berbeda.
+- Satu titik koordinat mewakili satu kabupaten/kota, sehingga hujan lokal di satu kecamatan bisa tidak tertangkap.
 """)
+    with k2:
+        st.markdown("#### Hasil uji pada data 2025")
+        st.dataframe(pd.DataFrame({
+            "Model": ["Logistic Regression", "Gradient Boosting", "Random Forest", "Random Forest + banjir terkini"],
+            "Recall": [0.13, 0.22, 0.27, 0.23], "F1": [0.12, 0.16, 0.16, 0.17],
+            "PR-AUC": [0.079, 0.084, 0.086, 0.100]}), hide_index=True, width="stretch")
+        st.caption("Model yang dipakai aplikasi: Random Forest + banjir terkini. Pada data ini, tebakan acak "
+                   "hanya mendapat PR-AUC 0,030.")
+        kotak_faktor([
+            ("Peluang banjir saat status Siaga", "13,8% <small>vs rata-rata 3,0%</small>"),
+            ("Hari banjir yang tertangkap Waspada + Siaga", "64% <small>dari 26% hari</small>"),
+            ("Kab. Bandung 2025, banjir yang didahului Waspada/Siaga", "20 <small>dari 23 hari</small>"),
+            ("Bobot keputusan dari fitur buatan tim", "64%"),
+        ])
+
+html("""<div class="footer">
+<b>Siaga Banjir Bandung Raya</b>, Capstone Project Kelompok Dataforge, DATASCAPE Academy 2026:
+Dimas Brotowali H, Muhammad Fikrul Basya, Wafa Abdullah Nurbani Adam, Ahmad Hilman Alhafizh.<br>
+Data: DIBI BNPB & BPBD Jawa Barat via Mendeley Data (CC BY 4.0), Open-Meteo (CC BY 4.0).
+Alat bantu kewaspadaan, bukan peringatan resmi. Ikuti selalu informasi BMKG dan BPBD.
+</div>""")
