@@ -4,7 +4,7 @@ import { useTerlihat } from '../lib/hooks'
 import { kelompokkan, muatModel, susunFitur, type Masukan, type ModelSiap } from '../lib/model'
 import { NAIK, statusDari, TURUN, WARNA } from '../lib/status'
 import type { MasukanCuaca, Prediksi, WilayahAktif } from '../lib/types'
-import { PilihWilayah } from './Hero'
+import { PilihWilayah } from './PilihWilayah'
 import { SkalaSkor } from './StatusCard'
 
 type Nilai = Omit<Masukan, 'kabupaten_kota'>

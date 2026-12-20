@@ -8,53 +8,10 @@ import { WARNA } from '../lib/status'
 import type { Prediksi, WilayahAktif } from '../lib/types'
 import type { Ruang } from './scene/Kamera'
 import { Bagikan } from './Bagikan'
+import { PilihWilayah } from './PilihWilayah'
 import { StatusCard } from './StatusCard'
 
 const Diorama = lazy(() => import('./scene/Diorama'))
-
-export function PilihWilayah({ id, wilayah, nilai, onUbah, label = 'Pilih kabupaten/kota' }: {
-  id: string
-  wilayah: WilayahAktif[]
-  nilai: string
-  onUbah: (nama: string) => void
-  label?: string
-}) {
-  const br = wilayah.filter((w) => w.bandungRaya)
-  const lain = wilayah.filter((w) => !w.bandungRaya)
-  return (
-    <div>
-      <label htmlFor={id} className="label-kecil">
-        {label}
-      </label>
-      <div className="relative mt-2">
-        <select
-          id={id}
-          value={nilai}
-          onChange={(e) => onUbah(e.target.value)}
-          className="h-12 w-full appearance-none rounded-2xl border border-line bg-white pl-4 pr-11 text-[15px] font-semibold text-ink transition hover:border-sea focus:border-sea"
-        >
-          <optgroup label="Bandung Raya">
-            {br.map((w) => (
-              <option key={w.nama} value={w.nama}>
-                {w.nama}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Kabupaten/kota lain di Jawa Barat">
-            {lain.map((w) => (
-              <option key={w.nama} value={w.nama}>
-                {w.nama}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-        <svg className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" width="14" height="14" viewBox="0 0 14 14" aria-hidden>
-          <path d="M3 5.5 7 9.5l4-4" fill="none" stroke="#4A6272" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </div>
-    </div>
-  )
-}
 
 function Sakelar({ aktif, onUbah, judul, keterangan }: { aktif: boolean; onUbah: (v: boolean) => void; judul: string; keterangan: string }) {
   return (
