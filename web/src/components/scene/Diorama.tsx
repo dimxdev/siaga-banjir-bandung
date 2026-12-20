@@ -50,6 +50,8 @@ export type PropsDiorama = {
   seluruhJabar: boolean
   onPilih: (nama: string) => void
   interaktif: boolean
+  /** layar sentuh: usap mendatar memutar maket, usap tegak tetap menggulir halaman */
+  sentuh?: boolean
   kurangiGerak: boolean
   ringan: boolean
   /** maket sedang terlihat di layar; animasi berhenti bila tidak */
@@ -201,7 +203,7 @@ function KepingWilayah({ medan, k, tingkat, tipis, indeks, palet, ukuran, bayang
 }
 
 // ----------------------------------------------------------------------------- adegan
-function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interaktif, kurangiGerak, ringan, aktif, ruang, suasana, mode, kecamatan, onKecamatan, onArah, onSiap }: PropsDiorama & { peta: Peta }) {
+function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interaktif, sentuh = false, kurangiGerak, ringan, aktif, ruang, suasana, mode, kecamatan, onKecamatan, onArah, onSiap }: PropsDiorama & { peta: Peta }) {
   const { size, camera, gl, scene, invalidate } = useThree()
   const kontrol = useRef<OrbitControlsImpl>(null)
   const gerak = aktif && !kurangiGerak
@@ -586,6 +588,15 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
     onSiap?.()
   }, [onSiap])
 
+  // OrbitControls memasang touch-action: none setiap kali tersambung, dan sambungannya pindah dari canvas ke
+  // wadahnya begitu sumber event siap. Di layar sentuh itu membuat halaman tidak bisa digulir dari atas maket,
+  // jadi dikembalikan ke pan-y sesudah setiap sambungan: gerak tegak untuk browser, gerak mendatar untuk memutar.
+  const sambungan = useThree((s) => s.events.connected)
+  useEffect(() => {
+    const el = kontrol.current?.domElement
+    if (el) el.style.touchAction = interaktif && !sentuh ? 'none' : 'pan-y'
+  }, [interaktif, sentuh, sambungan])
+
   // --- per bingkai: kabut, kilau air, aliran sungai, jarak pandang
   useFrame((s, dt) => {
     const d = kondisi.current.jarak
@@ -798,7 +809,7 @@ export default function Diorama(props: PropsDiorama) {
       frameloop={props.aktif && !props.kurangiGerak ? 'always' : 'demand'}
       camera={{ fov: 30, near: 2, far: 8000, position: [0, 900, 20] }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-      style={{ touchAction: props.interaktif ? 'none' : 'pan-y' }}
+      style={{ touchAction: props.interaktif && !props.sentuh ? 'none' : 'pan-y' }}
     >
       <fog attach="fog" args={[WARNA_KABUT, 300, 900]} />
       <PerformanceMonitor bounds={() => [50, 60]} flipflops={3} onDecline={() => setDpr((d) => Math.max(1, d - 0.5))} onFallback={() => setDpr(1)} />

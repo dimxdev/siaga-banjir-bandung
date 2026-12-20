@@ -271,7 +271,6 @@ export function Hero({
     return () => ro.disconnect()
   }, [lebar, petaRef])
 
-
   return (
     <section id="peta" aria-label="Status risiko banjir besok dan maket 3D Jawa Barat">
       <div className="relative grid grid-cols-[minmax(0,1fr)] lg:min-h-[max(660px,calc(100svh-64px))] lg:grid-cols-[minmax(32px,1fr)_minmax(0,1176px)_minmax(32px,1fr)] lg:grid-rows-[minmax(40px,1fr)_auto_auto_minmax(40px,1fr)]">
@@ -293,7 +292,8 @@ export function Hero({
                     besok={data.besok}
                     seluruhJabar={seluruhJabar}
                     onPilih={pilih}
-                    interaktif={!sentuh}
+                    interaktif
+                    sentuh={sentuh}
                     ringan={sentuh || sempit}
                     kurangiGerak={kurangiGerak}
                     aktif={diLayar}
@@ -388,10 +388,10 @@ export function Hero({
                 petunjuk={
                   mode === 'kecamatan'
                     ? sentuh
-                      ? 'Ketuk kecamatan untuk rinciannya'
+                      ? 'Usap ke samping untuk memutar, ketuk kecamatan untuk rinciannya'
                       : 'Seret untuk memutar, klik kecamatan untuk rinciannya'
                     : sentuh
-                      ? 'Ketuk wilayah untuk memilih'
+                      ? 'Usap ke samping untuk memutar, ketuk wilayah untuk memilih'
                       : 'Seret untuk memutar, klik wilayah untuk memilih'
                 }
                 cahaya={webgl ? teksCahaya(suasana) : null}
