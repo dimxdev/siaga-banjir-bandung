@@ -2,18 +2,31 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { useDiLayar, useGerakDikurangi, useMedia } from '../lib/hooks'
 import { adaWebGL } from '../lib/webgl'
 import { jamWIB, namaPendek, skor, tanggalPanjang } from '../lib/format'
+import INDEKS_KEC from '../data/kecamatan.json'
 import { TINGGI_DILEBIHKAN } from './scene/konstanta'
+import { muatKecamatan, type DataKecamatan, type ModePeta } from './scene/kecamatan'
 import { suasanaPada, waktuUji, type Suasana } from './scene/matahari'
 import { WARNA } from '../lib/status'
 import type { Prediksi, WilayahAktif } from '../lib/types'
 import type { Ruang } from './scene/Kamera'
 import { Bagikan } from './Bagikan'
+import { KartuKecamatan } from './KartuKecamatan'
 import { PilihWilayah } from './PilihWilayah'
 import { StatusCard } from './StatusCard'
 
 const Diorama = lazy(() => import('./scene/Diorama'))
 
-function Sakelar({ aktif, onUbah, judul, keterangan }: { aktif: boolean; onUbah: (v: boolean) => void; judul: string; keterangan: string }) {
+function Sakelar({
+  aktif,
+  onUbah,
+  judul,
+  keterangan,
+}: {
+  aktif: boolean
+  onUbah: (v: boolean) => void
+  judul: string
+  keterangan: string
+}) {
   return (
     <label className="flex cursor-pointer items-start gap-3.5 rounded-2xl border border-line bg-white p-4 transition hover:border-sea/60">
       <input type="checkbox" className="peer sr-only" checked={aktif} onChange={(e) => onUbah(e.target.checked)} />
@@ -21,7 +34,9 @@ function Sakelar({ aktif, onUbah, judul, keterangan }: { aktif: boolean; onUbah:
         aria-hidden
         className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full transition-colors peer-focus-visible:ring-[3px] peer-focus-visible:ring-sea-soft ${aktif ? 'bg-sea' : 'bg-line'}`}
       >
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-[left] ${aktif ? 'left-[18px]' : 'left-0.5'}`} />
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-[left] ${aktif ? 'left-[18px]' : 'left-0.5'}`}
+        />
       </span>
       <span>
         <span className="block text-[14.5px] font-semibold text-ink">{judul}</span>
@@ -61,11 +76,26 @@ function useSuasana() {
 
 function teksCahaya(s: Suasana) {
   const fase = s.fase[0].toUpperCase() + s.fase.slice(1)
-  const ket = s.kekuatan > 0.05 ? 'bayangan mengikuti posisi matahari' : s.fase === 'fajar' ? 'matahari belum terbit' : 'matahari sudah terbenam'
+  const ket =
+    s.kekuatan > 0.05
+      ? 'bayangan mengikuti posisi matahari'
+      : s.fase === 'fajar'
+        ? 'matahari belum terbit'
+        : 'matahari sudah terbenam'
   return `${fase} di Bandung, ${jamWIB(s.waktu.toISOString())} WIB${s.uji ? ' (simulasi)' : ''}: ${ket}`
 }
 
-function Legenda({ hujan, petunjuk, cahaya }: { hujan: boolean; petunjuk: string | null; cahaya: string | null }) {
+function Legenda({
+  hujan,
+  kecamatan,
+  petunjuk,
+  cahaya,
+}: {
+  hujan: boolean
+  kecamatan: boolean
+  petunjuk: string | null
+  cahaya: string | null
+}) {
   return (
     <div className="rounded-2xl border border-line bg-white/92 px-3.5 py-2.5 text-[12px] text-ink-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
@@ -83,7 +113,13 @@ function Legenda({ hujan, petunjuk, cahaya }: { hujan: boolean; petunjuk: string
           <span className="h-2.5 w-2.5 rounded-[3px] bg-[#7EC4E2]" />
           Waduk
         </span>
-        {hujan && (
+        {kecamatan && (
+          <span className="flex items-center gap-1.5">
+            <span className="h-px w-4 bg-ink/60" />
+            Batas kecamatan
+          </span>
+        )}
+        {hujan && !kecamatan && (
           <span className="flex items-center gap-1.5">
             <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden>
               <path d="M4 1.5 2 10.5M8.5 1.5l-2 9M13 1.5l-2 9" stroke="#3A74A3" strokeWidth="1.3" strokeLinecap="round" />
@@ -95,14 +131,56 @@ function Legenda({ hujan, petunjuk, cahaya }: { hujan: boolean; petunjuk: string
       <div className="mt-1.5 text-[11.5px] text-muted">
         Relief asli, tinggi dilebihkan {String(TINGGI_DILEBIHKAN).replace('.', ',')}×{petunjuk ? ` · ${petunjuk}` : ''}
       </div>
+      {kecamatan && <div className="mt-0.5 text-[11.5px] text-muted">Batas kecamatan: BPS lewat OCHA HDX (CC BY-IGO)</div>}
       {cahaya && <div className="mt-0.5 text-[11.5px] text-muted">{cahaya}</div>}
     </div>
   )
 }
 
 const RUANG_AWAL: Ruang = { kiri: 0, kanan: 0, atas: 0, bawah: 0 }
+const KAB_KEC = INDEKS_KEC.kab
+const KEC = INDEKS_KEC.kec as [string, number][]
 
-export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
+function Segmen<T extends string>({
+  label,
+  pilihan,
+  nilai,
+  onUbah,
+}: {
+  label: string
+  pilihan: { nilai: T; teks: string }[]
+  nilai: T
+  onUbah: (v: T) => void
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="pointer-events-auto flex rounded-2xl border border-line bg-white/95 p-1 text-[13px] font-semibold"
+    >
+      {pilihan.map((p) => (
+        <button
+          key={p.nilai}
+          type="button"
+          aria-pressed={nilai === p.nilai}
+          onClick={() => onUbah(p.nilai)}
+          className={`h-9 whitespace-nowrap rounded-xl px-3.5 transition ${nilai === p.nilai ? 'bg-ink text-white' : 'text-ink-2 hover:bg-mist'}`}
+        >
+          {p.teks}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Hero({
+  data,
+  wilayah,
+  terpilih,
+  onPilih,
+  laporan,
+  onLaporan,
+}: {
   data: Prediksi
   wilayah: WilayahAktif[]
   terpilih: WilayahAktif
@@ -122,6 +200,22 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
   const kompas = useRef<HTMLDivElement>(null)
   const [siap, setSiap] = useState(false)
   const [seluruhJabar, setSeluruhJabar] = useState(false)
+  // Mode Kecamatan: batas dan nama kecamatan di wilayah terpilih, dimuat saat mode itu pertama kali dibuka.
+  const [mode, setMode] = useState<ModePeta>('status')
+  const [kec, setKec] = useState<number | null>(null)
+  const [dataKec, setDataKec] = useState<DataKecamatan | null>(null)
+  const [galatKec, setGalatKec] = useState(false)
+  useEffect(() => {
+    if (mode !== 'kecamatan' || dataKec) return
+    let hidup = true
+    setGalatKec(false)
+    muatKecamatan()
+      .then((d) => hidup && setDataKec(d))
+      .catch(() => hidup && setGalatKec(true))
+    return () => {
+      hidup = false
+    }
+  }, [mode, dataKec])
   const [ruang, setRuang] = useState<Ruang>(RUANG_AWAL)
   const onArah = useCallback((sudut: number) => {
     if (kompas.current) kompas.current.style.transform = `rotate(${sudut}rad)`
@@ -130,10 +224,27 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
   const pilih = useCallback(
     (nama: string) => {
       setSeluruhJabar(false)
+      setKec(null)
       onPilih(nama)
     },
     [onPilih],
   )
+  const kecAktif = kec !== null && KAB_KEC[KEC[kec][1]] === terpilih.nama ? kec : null
+  const jumlahKec = useMemo(() => KEC.filter(([, k]) => KAB_KEC[k] === terpilih.nama).length, [terpilih.nama])
+  const ubahMode = (m: ModePeta) => {
+    setMode(m)
+    if (m === 'kecamatan') setSeluruhJabar(false)
+    else setKec(null)
+  }
+  const pilihKec = (i: number) => {
+    const nama = KAB_KEC[KEC[i][1]]
+    setSeluruhJabar(false)
+    setMode('kecamatan')
+    setKec(i)
+    if (nama !== terpilih.nama) onPilih(nama)
+    // Di ponsel pilihan wilayah ada di bawah maket; geser maket ke layar supaya kecamatannya terlihat.
+    if (!lebar) petaRef.current?.scrollIntoView({ behavior: kurangiGerak ? 'auto' : 'smooth', block: 'center' })
+  }
   const info = data.statusInfo[terpilih.tingkat]
   const br = useMemo(() => wilayah.filter((w) => w.bandungRaya), [wilayah])
 
@@ -150,7 +261,9 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
         atas: lebar ? 24 : 60,
         bawah: bawah ? Math.max(0, Math.round(peta.bottom - bawah.top + (lebar ? 12 : 4))) : 0,
       }
-      setRuang((l) => (l.kiri === baru.kiri && l.kanan === baru.kanan && l.atas === baru.atas && l.bawah === baru.bawah ? l : baru))
+      setRuang((l) =>
+        l.kiri === baru.kiri && l.kanan === baru.kanan && l.atas === baru.atas && l.bawah === baru.bawah ? l : baru,
+      )
     }
     ukur()
     const ro = new ResizeObserver(ukur)
@@ -173,7 +286,9 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
         >
           {webgl ? (
             <>
-              <div className={`absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none ${siap ? 'opacity-100' : 'opacity-0'}`}>
+              <div
+                className={`absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none ${siap ? 'opacity-100' : 'opacity-0'}`}
+              >
                 <Suspense fallback={null}>
                   <Diorama
                     wilayah={wilayah}
@@ -187,21 +302,27 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
                     aktif={diLayar}
                     ruang={ruang}
                     suasana={suasana}
+                    mode={mode}
+                    kecamatan={kecAktif}
+                    onKecamatan={setKec}
                     onArah={onArah}
                     onSiap={onSiap}
                   />
                 </Suspense>
               </div>
               {!siap && (
-                <div className="absolute inset-0 flex items-center justify-center text-[13.5px] text-muted lg:pl-[40%]" role="status">
+                <div
+                  className="absolute inset-0 flex items-center justify-center text-[13.5px] text-muted lg:pl-[40%]"
+                  role="status"
+                >
                   Memuat maket 3D Jawa Barat…
                 </div>
               )}
             </>
           ) : (
             <div className="flex h-full items-center justify-center p-8 text-center text-[14px] leading-relaxed text-muted lg:pl-[45%]">
-              Perangkat ini tidak mendukung WebGL, jadi maket 3D tidak bisa ditampilkan. Status tiap wilayah tetap ada di
-              panel dan di peta Jawa Barat di bawah.
+              Perangkat ini tidak mendukung WebGL, jadi maket 3D tidak bisa ditampilkan. Status tiap wilayah tetap ada di panel
+              dan di peta Jawa Barat di bawah.
             </div>
           )}
 
@@ -215,9 +336,23 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
                 'linear-gradient(90deg, rgba(245,249,250,0.96) 0%, rgba(245,249,250,0.9) calc(100% - 300px), rgba(245,249,250,0) 100%)',
             }}
           />
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-mist to-transparent lg:hidden" />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-mist to-transparent lg:hidden"
+          />
 
-          <div className="pointer-events-none absolute right-0 top-0 z-10 p-3 sm:p-5">
+          <div className="pointer-events-none absolute right-0 top-0 z-10 flex items-start gap-2 p-3 sm:p-5">
+            {webgl && (
+              <Segmen
+                label="Tampilan maket"
+                nilai={mode}
+                onUbah={ubahMode}
+                pilihan={[
+                  { nilai: 'status', teks: 'Status besok' },
+                  { nilai: 'kecamatan', teks: 'Kecamatan' },
+                ]}
+              />
+            )}
             <div className="pointer-events-auto">
               <Kompas kompasRef={kompas} />
             </div>
@@ -226,28 +361,42 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
             ref={bawahRef}
             className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-start gap-2 p-3 sm:p-5 lg:left-auto lg:items-end lg:p-6"
           >
-            <div role="group" aria-label="Cakupan maket" className="pointer-events-auto flex rounded-2xl border border-line bg-white/95 p-1 text-[13px] font-semibold">
-              <button
-                type="button"
-                aria-pressed={!seluruhJabar}
-                onClick={() => setSeluruhJabar(false)}
-                className={`h-9 rounded-xl px-3.5 transition ${!seluruhJabar ? 'bg-ink text-white' : 'text-ink-2 hover:bg-mist'}`}
-              >
-                {namaPendek(terpilih.nama)}
-              </button>
-              <button
-                type="button"
-                aria-pressed={seluruhJabar}
-                onClick={() => setSeluruhJabar(true)}
-                className={`h-9 rounded-xl px-3.5 transition ${seluruhJabar ? 'bg-ink text-white' : 'text-ink-2 hover:bg-mist'}`}
-              >
-                Seluruh Jawa Barat
-              </button>
-            </div>
+            {webgl && mode === 'kecamatan' && (
+              <KartuKecamatan
+                data={dataKec}
+                galat={galatKec}
+                indeks={kecAktif}
+                jumlah={jumlahKec}
+                w={terpilih}
+                sentuh={sentuh}
+                onTutup={() => setKec(null)}
+              />
+            )}
+            <Segmen
+              label="Cakupan maket"
+              nilai={seluruhJabar ? 'jabar' : 'wilayah'}
+              onUbah={(v) => {
+                setSeluruhJabar(v === 'jabar')
+                if (v === 'jabar') ubahMode('status')
+              }}
+              pilihan={[
+                { nilai: 'wilayah', teks: namaPendek(terpilih.nama) },
+                { nilai: 'jabar', teks: 'Seluruh Jawa Barat' },
+              ]}
+            />
             <div className="pointer-events-auto hidden lg:block">
               <Legenda
+                kecamatan={mode === 'kecamatan'}
                 hujan={!kurangiGerak}
-                petunjuk={sentuh ? 'Ketuk wilayah untuk memilih' : 'Seret untuk memutar, klik wilayah untuk memilih'}
+                petunjuk={
+                  mode === 'kecamatan'
+                    ? sentuh
+                      ? 'Ketuk kecamatan untuk rinciannya'
+                      : 'Seret untuk memutar, klik kecamatan untuk rinciannya'
+                    : sentuh
+                      ? 'Ketuk wilayah untuk memilih'
+                      : 'Seret untuk memutar, klik wilayah untuk memilih'
+                }
                 cahaya={webgl ? teksCahaya(suasana) : null}
               />
             </div>
@@ -256,7 +405,12 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
 
         {/* Di layar sempit legenda turun ke bawah maket supaya peta tidak tertutup */}
         <div className="px-5 pt-3 [grid-row:3] sm:px-8 lg:hidden">
-          <Legenda hujan={!kurangiGerak} petunjuk={sempit ? null : 'Ketuk wilayah untuk memilih'} cahaya={webgl ? teksCahaya(suasana) : null} />
+          <Legenda
+            kecamatan={mode === 'kecamatan'}
+            hujan={!kurangiGerak}
+            petunjuk={sempit ? null : mode === 'kecamatan' ? 'Ketuk kecamatan untuk rinciannya' : 'Ketuk wilayah untuk memilih'}
+            cahaya={webgl ? teksCahaya(suasana) : null}
+          />
         </div>
 
         {/* Judul */}
@@ -267,8 +421,8 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
               Risiko banjir besok di Bandung Raya
             </h1>
             <p className="mt-4 max-w-[34rem] text-[15.5px] leading-relaxed text-ink-2 sm:text-[16px]">
-              Skor dihitung dari hujan 14 hari terakhir, kelembapan tanah, dan riwayat banjir tiap kabupaten/kota di Jawa
-              Barat. Diperbarui otomatis setiap 3 jam.
+              Skor dihitung dari hujan 14 hari terakhir, kelembapan tanah, dan riwayat banjir tiap kabupaten/kota di Jawa Barat.
+              Diperbarui otomatis setiap 3 jam.
             </p>
           </div>
         </div>
@@ -276,7 +430,13 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
         {/* Pilihan wilayah dan status */}
         <div className="relative z-10 px-5 pt-6 [grid-row:4] sm:px-8 lg:pointer-events-none lg:px-0 lg:pb-0 lg:pt-6 lg:[grid-area:3/2]">
           <div className="lg:pointer-events-auto lg:w-[440px] xl:w-[460px]">
-            <PilihWilayah id="pilih-hero" wilayah={wilayah} nilai={terpilih.nama} onUbah={pilih} />
+            <PilihWilayah
+              id="pilih-hero"
+              wilayah={wilayah}
+              nilai={terpilih.nama}
+              onUbah={pilih}
+              onPilihKecamatan={webgl ? pilihKec : undefined}
+            />
             <div className="mt-4">
               <StatusCard
                 ringkas={lebar}
@@ -329,7 +489,10 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
                   >
                     <div className="text-[13.5px] font-semibold text-ink-2">{namaPendek(w.nama)}</div>
                     <div className="mt-2 flex items-baseline justify-between gap-2">
-                      <span className="flex items-center gap-2 text-[19px] font-extrabold" style={{ color: WARNA[w.tingkat].tinta }}>
+                      <span
+                        className="flex items-center gap-2 text-[19px] font-extrabold"
+                        style={{ color: WARNA[w.tingkat].tinta }}
+                      >
                         <span className="h-2.5 w-2.5 rounded-full" style={{ background: WARNA[w.tingkat].isi }} />
                         {w.tingkat}
                       </span>

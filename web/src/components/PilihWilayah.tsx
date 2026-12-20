@@ -1,9 +1,11 @@
 /**
  * Pilihan kabupaten/kota: tombol yang membuka daftar dengan kolom cari, status besok, dan skor tiap wilayah.
+ * Bila onPilihKecamatan diberikan, kolom cari juga menemukan kecamatan (misalnya "Coblong" di Kota Bandung).
  * Pola ARIA: tombol (aria-haspopup="listbox") + kolom cari role="combobox" + role="listbox" dengan
  * aria-activedescendant, jadi fokus tetap di kolom cari sementara panah atas/bawah memindahkan pilihan.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import INDEKS_KEC from '../data/kecamatan.json'
 import { namaPendek, skor } from '../lib/format'
 import { WARNA } from '../lib/status'
 import type { WilayahAktif } from '../lib/types'
@@ -17,6 +19,16 @@ const GRUP = [
 ]
 
 const rapikan = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim()
+const KEC = (INDEKS_KEC.kec as [string, number][]).map(([nama, k], i) => ({
+  i,
+  nama,
+  kab: INDEKS_KEC.kab[k],
+  kunci: rapikan(nama),
+}))
+const MAKS_KEC = 8
+
+type Opsi = { jenis: 'kab'; w: WilayahAktif } | { jenis: 'kec'; i: number; nama: string; kab: string }
+const kunciOpsi = (o: Opsi) => (o.jenis === 'kab' ? o.w.nama : `kec-${o.i}`)
 
 function Panah({ buka }: { buka: boolean }) {
   return (
@@ -37,12 +49,15 @@ export function PilihWilayah({
   wilayah,
   nilai,
   onUbah,
+  onPilihKecamatan,
   label = 'Pilih kabupaten/kota',
 }: {
   id: string
   wilayah: WilayahAktif[]
   nilai: string
   onUbah: (nama: string) => void
+  /** indeks kecamatan di web/src/data/kecamatan.json */
+  onPilihKecamatan?: (i: number) => void
   label?: string
 }) {
   const uid = useId()
@@ -66,15 +81,32 @@ export function PilihWilayah({
   // Daftar rata (untuk navigasi panah) beserta judul grup yang tetap tampil saat menyaring.
   const { rata, grup } = useMemo(() => {
     const q = rapikan(cari)
-    const rata: WilayahAktif[] = []
+    const rata: Opsi[] = []
     const grup = GRUP.map((g) => {
-      const isi = wilayah.filter((w) => g.cocok(w) && (!q || rapikan(w.nama).includes(q)))
+      const isi: Opsi[] = wilayah
+        .filter((w) => g.cocok(w) && (!q || rapikan(w.nama).includes(q)))
+        .map((w) => ({ jenis: 'kab', w }))
       const awal = rata.length
       rata.push(...isi)
       return { judul: g.judul, isi, awal }
-    }).filter((g) => g.isi.length > 0)
-    return { rata, grup }
-  }, [wilayah, cari])
+    })
+    // Kecamatan ikut dicari mulai huruf kedua; yang namanya diawali kata kunci tampil lebih dulu.
+    if (onPilihKecamatan && q.length >= 2) {
+      const isi: Opsi[] = KEC.filter((k) => k.kunci.includes(q))
+        .sort((a, b) => Number(!a.kunci.startsWith(q)) - Number(!b.kunci.startsWith(q)) || a.kunci.localeCompare(b.kunci))
+        .slice(0, MAKS_KEC)
+        .map((k) => ({ jenis: 'kec', i: k.i, nama: k.nama, kab: k.kab }))
+      grup.push({ judul: 'Kecamatan', isi, awal: rata.length })
+      rata.push(...isi)
+    }
+    return { rata, grup: grup.filter((g) => g.isi.length > 0) }
+  }, [wilayah, cari, onPilihKecamatan])
+  const posisiTerpilih = () =>
+    Math.max(
+      0,
+      rata.findIndex((o) => o.jenis === 'kab' && o.w.nama === nilai),
+    )
+  const teksCari = onPilihKecamatan ? 'Cari kabupaten/kota atau kecamatan' : 'Cari kabupaten/kota'
 
   const tutup = (kembalikanFokus: boolean) => {
     setBuka(false)
@@ -82,8 +114,9 @@ export function PilihWilayah({
     if (kembalikanFokus) tombol.current?.focus()
   }
 
-  const pilih = (w: WilayahAktif) => {
-    if (w.nama !== nilai) onUbah(w.nama)
+  const pilih = (o: Opsi) => {
+    if (o.jenis === 'kec') onPilihKecamatan?.(o.i)
+    else if (o.w.nama !== nilai) onUbah(o.w.nama)
     tutup(true)
   }
 
@@ -94,26 +127,14 @@ export function PilihWilayah({
       const bawah = window.innerHeight - r.bottom
       setKeAtas(bawah < 340 && r.top > bawah)
     }
-    setAktif(
-      Math.max(
-        0,
-        rata.findIndex((w) => w.nama === nilai),
-      ),
-    )
+    setAktif(posisiTerpilih())
     setBuka(true)
   }
 
   // Saat menyaring, sorot hasil pertama; saat daftar baru dibuka, tetap pada wilayah yang terpilih.
   useEffect(() => {
     if (!buka) return
-    if (cari) setAktif(0)
-    else
-      setAktif(
-        Math.max(
-          0,
-          rata.findIndex((w) => w.nama === nilai),
-        ),
-      )
+    setAktif(cari ? 0 : posisiTerpilih())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cari])
 
@@ -237,11 +258,11 @@ export function PilihWilayah({
                   aria-controls={idDaftar}
                   aria-autocomplete="list"
                   aria-activedescendant={rata[aktif] ? idOpsi(aktif) : undefined}
-                  aria-label="Cari kabupaten/kota"
+                  aria-label={teksCari}
                   value={cari}
                   onChange={(e) => setCari(e.target.value)}
                   onKeyDown={kolomKey}
-                  placeholder="Cari kabupaten/kota"
+                  placeholder={teksCari}
                   className="h-full min-w-0 flex-1 bg-transparent text-[14.5px] text-ink outline-none placeholder:text-muted"
                 />
               </div>
@@ -260,19 +281,36 @@ export function PilihWilayah({
                     {g.judul}
                   </div>
                   <ul role="group" aria-label={g.judul}>
-                    {g.isi.map((x, j) => {
+                    {g.isi.map((o, j) => {
                       const i = g.awal + j
-                      const dipilih = x.nama === nilai
                       const sorot = i === aktif
+                      if (o.jenis === 'kec')
+                        return (
+                          <li
+                            key={kunciOpsi(o)}
+                            id={idOpsi(i)}
+                            role="option"
+                            aria-selected={false}
+                            onPointerMove={() => setAktif(i)}
+                            onClick={() => pilih(o)}
+                            className={`flex h-10 cursor-pointer items-center gap-3 rounded-xl px-3 ${sorot ? 'bg-sea-soft/60' : ''}`}
+                          >
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full border-[1.5px] border-muted/70" aria-hidden />
+                            <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-ink-2">{o.nama}</span>
+                            <span className="shrink-0 truncate text-[12.5px] text-muted">{namaPendek(o.kab)}</span>
+                          </li>
+                        )
+                      const x = o.w
+                      const dipilih = x.nama === nilai
                       const wx = WARNA[x.tingkat]
                       return (
                         <li
-                          key={x.nama}
+                          key={kunciOpsi(o)}
                           id={idOpsi(i)}
                           role="option"
                           aria-selected={dipilih}
                           onPointerMove={() => setAktif(i)}
-                          onClick={() => pilih(x)}
+                          onClick={() => pilih(o)}
                           className={`flex h-10 cursor-pointer items-center gap-3 rounded-xl px-3 ${sorot ? 'bg-sea-soft/60' : ''}`}
                         >
                           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: wx.isi }} aria-hidden />
@@ -310,7 +348,8 @@ export function PilihWilayah({
               ))}
               {rata.length === 0 && (
                 <li role="presentation" className="px-3 py-6 text-center text-[13.5px] text-muted">
-                  Tidak ada kabupaten/kota bernama “{cari}”. Coba ketik sebagian nama, misalnya “Bandung”.
+                  Tidak ada {onPilihKecamatan ? 'kabupaten/kota atau kecamatan' : 'kabupaten/kota'} bernama “{cari}”. Coba ketik
+                  sebagian nama, misalnya “Bandung”.
                 </li>
               )}
             </ul>

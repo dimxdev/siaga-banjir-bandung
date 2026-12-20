@@ -114,7 +114,8 @@ export function CaraKerja({ data }: { data: Prediksi }) {
                 <dt className="font-semibold text-ink">Relief, sungai, dan batas wilayah</dt>
                 <dd className="text-ink-2">
                   Elevasi SRTM melalui Terrain Tiles di AWS, sungai dan waduk dari OpenStreetMap (ODbL), batas kabupaten/kota
-                  dari geoBoundaries (CC BY 3.0 IGO).
+                  dari geoBoundaries (CC BY 3.0 IGO), dan batas kecamatan dari BPS melalui OCHA HDX (CC BY-IGO).
+                  Hari banjir per kecamatan dihitung dari koordinat laporan DIBI/BPBD.
                 </dd>
               </div>
             </dl>

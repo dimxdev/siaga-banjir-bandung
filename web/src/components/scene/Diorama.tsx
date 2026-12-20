@@ -16,9 +16,11 @@ import { bahanDinding, bahanMedan, buatCahayaAdegan, teksturBayang, teksturIndek
 import { gabungSampler, hitungBayangan, pengambilTinggi, sudutAntara, type Lembar } from './bayangan'
 import { Hujan } from './Hujan'
 import { jarakPas, Kamera, type Kondisi, type Pandang, type Ruang } from './Kamera'
+import { kecamatanDi, muatKecamatan, type DataKecamatan, type ModePeta } from './kecamatan'
+import { LabelKecamatan, type LabelKec } from './LabelKecamatan'
 import { bangunKeping, bangunMedan, dalamMedan, tembakMedan, wilayahDiTitik, type Medan } from './medan'
 import type { Suasana } from './matahari'
-import { buatProyeksi, dalamKotak, EXAG, LAUT, muatPeta, rapatkan, WADUK, type Peta } from './peta'
+import { buatProyeksi, dalamKotak, EXAG, LAUT, muatPeta, rapatkan, WADUK, type LonLat, type Peta } from './peta'
 
 export type { Ruang } from './Kamera'
 
@@ -55,12 +57,17 @@ export type PropsDiorama = {
   ruang: Ruang
   /** posisi matahari dan warna langit Bandung saat ini */
   suasana: Suasana
+  /** 'kecamatan' menampilkan batas dan nama kecamatan di wilayah terpilih */
+  mode: ModePeta
+  /** indeks kecamatan terpilih di data kecamatan */
+  kecamatan: number | null
+  onKecamatan: (i: number | null) => void
   onArah?: (sudut: number) => void
   onSiap?: () => void
 }
 
 // ----------------------------------------------------------------------------- penanda
-function Pin({ dasar, tinggi, sisi, aktif, ringan, w, onPilih, batasKiri }: {
+function Pin({ dasar, tinggi, sisi, aktif, ringan, w, onPilih, batasKiri, sembunyi = false }: {
   dasar: Titik3
   tinggi: number
   sisi: 'tengah' | 'kiri' | 'kanan'
@@ -70,6 +77,8 @@ function Pin({ dasar, tinggi, sisi, aktif, ringan, w, onPilih, batasKiri }: {
   onPilih: (nama: string) => void
   /** tepi kanan kolom teks di atas maket (px kanvas); label yang masuk ke sana disembunyikan */
   batasKiri: number
+  /** disembunyikan tanpa dilepas: melepas Html di tengah render React memicu peringatan root */
+  sembunyi?: boolean
 }) {
   const puncak: Titik3 = [dasar[0], dasar[1] + tinggi, dasar[2]]
   const nama = ringan ? NAMA_RINGKAS[w.nama] ?? namaPendek(w.nama) : namaPendek(w.nama)
@@ -96,7 +105,7 @@ function Pin({ dasar, tinggi, sisi, aktif, ringan, w, onPilih, batasKiri }: {
     const x = (titik.x * 0.5 + 0.5) * size.width
     const lebar = lebarLabel.current || 110
     const kiri = x + (sisi === 'tengah' ? -lebar / 2 : sisi === 'kiri' ? -lebar - 6 : 6)
-    const ok = titik.z < 1 && kiri >= batasKiri && kiri + lebar <= size.width + 8
+    const ok = !sembunyi && titik.z < 1 && kiri >= batasKiri && kiri + lebar <= size.width + 8
     if (ok === tampakRef.current) return
     tampakRef.current = ok
     setTampak(ok)
@@ -130,10 +139,12 @@ function warnaDinding(s: Status) {
   return warnaMentah(WARNA[s].isi).lerp(warnaMentah(WARNA[s].tinta), 0.3)
 }
 
-function KepingWilayah({ medan, k, tingkat, indeks, palet, ukuran, bayang, cahaya, angkat, turun, gerak, onHilang, children }: {
+function KepingWilayah({ medan, k, tingkat, tipis, indeks, palet, ukuran, bayang, cahaya, angkat, turun, gerak, onHilang, children }: {
   medan: Medan
   k: number
   tingkat: Status
+  /** warna status dibuat tipis supaya batas dan nama kecamatan terbaca */
+  tipis: boolean
   indeks: THREE.Texture
   palet: THREE.Texture
   ukuran: [number, number]
@@ -152,8 +163,8 @@ function KepingWilayah({ medan, k, tingkat, indeks, palet, ukuran, bayang, cahay
   const hilang = useRef(false)
   const bahanAtas = useMemo(() => {
     const [r, g, b] = WARNA[tingkat].rgb
-    return bahanMedan({ indeks, palet, ukuran, bayang, cahaya, warnaTetap: new THREE.Vector4(r / 255, g / 255, b / 255, 0.62) })
-  }, [indeks, palet, ukuran, bayang, cahaya, tingkat])
+    return bahanMedan({ indeks, palet, ukuran, bayang, cahaya, warnaTetap: new THREE.Vector4(r / 255, g / 255, b / 255, tipis ? 0.24 : 0.62) })
+  }, [indeks, palet, ukuran, bayang, cahaya, tingkat, tipis])
   const bahanSisi = useMemo(() => bahanDinding(warnaDinding(tingkat)), [tingkat])
   useEffect(() => () => {
     data?.atas.dispose()
@@ -190,7 +201,7 @@ function KepingWilayah({ medan, k, tingkat, indeks, palet, ukuran, bayang, cahay
 }
 
 // ----------------------------------------------------------------------------- adegan
-function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interaktif, kurangiGerak, ringan, aktif, ruang, suasana, onArah, onSiap }: PropsDiorama & { peta: Peta }) {
+function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interaktif, kurangiGerak, ringan, aktif, ruang, suasana, mode, kecamatan, onKecamatan, onArah, onSiap }: PropsDiorama & { peta: Peta }) {
   const { size, camera, gl, scene, invalidate } = useThree()
   const kontrol = useRef<OrbitControlsImpl>(null)
   const gerak = aktif && !kurangiGerak
@@ -210,9 +221,18 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
     [pr, tinggiDi],
   )
   const status = useMemo(() => new Map(wilayah.map((w) => [w.nama, w])), [wilayah])
+  const modeKec = mode === 'kecamatan' && !seluruhJabar
+  const dalamMaketNama = useCallback(
+    (nm: string) => {
+      const k = peta.info.info[nm]?.kotak
+      return !!k && dalamKotak(peta.maket.bbox, k[0], k[1]) && dalamKotak(peta.maket.bbox, k[2], k[3])
+    },
+    [peta],
+  )
   const indeks = useMemo(() => new Map(peta.info.wilayah.map((nm, i) => [nm, i + 1])), [peta])
   const kondisi = useRef<Kondisi>({ jarak: 400, sasaran: new THREE.Vector3(), sibuk: true })
   const [sorot, setSorot] = useState<string | null>(null)
+  const [sorotKec, setSorotKec] = useState<number | null>(null)
   const [dekat, setDekat] = useState(false)
   const [introSelesai, setIntroSelesai] = useState(false)
 
@@ -255,13 +275,14 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
     peta.info.wilayah.forEach((nm, i) => {
       const w = status.get(nm)
       const rgb = w ? WARNA[w.tingkat].rgb : [190, 204, 210]
-      d.set([rgb[0], rgb[1], rgb[2], nm === terpilih ? 150 : nm === sorot ? 118 : 74], (i + 1) * 4)
+      const a = modeKec ? (nm === sorot ? 92 : 44) : nm === terpilih ? 150 : nm === sorot ? 118 : 74
+      d.set([rgb[0], rgb[1], rgb[2], a], (i + 1) * 4)
     })
     d.set([190, 223, 234, 255], LAUT * 4)
     d.set([126, 196, 226, 240], WADUK * 4)
     palet.needsUpdate = true
     invalidate()
-  }, [palet, peta, status, terpilih, sorot, invalidate])
+  }, [palet, peta, status, terpilih, sorot, modeKec, invalidate])
   useEffect(() => () => {
     maket.geo.dispose()
     jabar.geo.dispose()
@@ -371,6 +392,70 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
     return arr
   }, [wilayah, indeks, besok])
 
+  // --- kecamatan: dimuat saat mode Kecamatan pertama kali dibuka
+  const [dataKec, setDataKec] = useState<DataKecamatan | null>(null)
+  useEffect(() => {
+    if (!modeKec || dataKec) return
+    let hidup = true
+    muatKecamatan()
+      .then((d) => hidup && setDataKec(d))
+      .catch(() => {})
+    return () => {
+      hidup = false
+    }
+  }, [modeKec, dataKec])
+  const kTerpilih = indeks.get(terpilih) ?? 0
+  const tampilKec = modeKec && dataKec !== null
+  const daftarKec = useMemo(
+    () => (dataKec ? dataKec.kec.flatMap((k, i) => (k.kab === kTerpilih - 1 ? [i] : [])) : []),
+    [dataKec, kTerpilih],
+  )
+  const kecAktif = dataKec && kecamatan !== null && dataKec.kec[kecamatan]?.kab === kTerpilih - 1 ? kecamatan : null
+  // Garis dan label kecamatan menempel di permukaan keping wilayah terpilih yang terangkat.
+  const medanTerpilih = dalamMaketNama(terpilih) ? maket : jabar
+  const diKeping = useCallback(
+    (lon: number, lat: number, naik: number): Titik3 => {
+      const x = pr.keX(lon)
+      const z = pr.keZ(lat)
+      return [x, Math.max(medanTerpilih.tinggiDi(x, z), 0) + naik, z]
+    },
+    [pr, medanTerpilih],
+  )
+  const langkahKec = medanTerpilih === maket ? 0.0025 : 0.005
+  const segmen = useCallback(
+    (garis: LonLat[][], naik: number) => {
+      const hasil: Titik3[] = []
+      for (const g0 of garis) {
+        const g = rapatkan(g0, () => langkahKec)
+        for (let i = 0; i < g.length - 1; i++) hasil.push(diKeping(...g[i], naik), diKeping(...g[i + 1], naik))
+      }
+      return hasil
+    },
+    [diKeping, langkahKec],
+  )
+  const garisKec = useMemo(
+    () => (tampilKec && dataKec ? segmen(dataKec.busur.filter((_, j) => dataKec.dalam[j] === kTerpilih - 1), 0.12) : []),
+    [tampilKec, dataKec, kTerpilih, segmen],
+  )
+  const garisPilih = useMemo(
+    () => (dataKec && kecAktif !== null ? segmen(dataKec.kec[kecAktif].cincin.map((c) => [...c, c[0]]), 0.16) : null),
+    [dataKec, kecAktif, segmen],
+  )
+  const garisSorot = useMemo(
+    () => (dataKec && sorotKec !== null && sorotKec !== kecAktif ? segmen(dataKec.kec[sorotKec].cincin.map((c) => [...c, c[0]]), 0.14) : null),
+    [dataKec, sorotKec, kecAktif, segmen],
+  )
+  const labelKec = useMemo<LabelKec[]>(
+    () =>
+      tampilKec && dataKec
+        ? daftarKec.map((i) => {
+            const k = dataKec.kec[i]
+            return { indeks: i, nama: k.nama, titik: diKeping(k.label[0], k.label[1], 0.3), luas: k.luas }
+          })
+        : [],
+    [tampilKec, dataKec, daftarKec, diKeping],
+  )
+
   // --- pandangan kamera
   const kotakJabar = useMemo(() => {
     const k = new THREE.Box3()
@@ -389,15 +474,24 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
       const sasaran = kotakJabar.getCenter(new THREE.Vector3()).setY(0)
       return { sasaran, phi: 0.62, theta: 0, jarak: jarakPas(kotakJabar, sasaran, 0.62, 0, size.width, size.height, ruang) }
     }
-    const [lon0, latN, lon1, latS] = inf.kotak
+    // Mode Kecamatan membingkai lebih rapat dan lebih tegak supaya nama-nama terbaca; kecamatan terpilih dibingkai
+    // bersama tetangganya.
+    const kk = modeKec && dataKec && kecAktif !== null ? dataKec.kec[kecAktif] : null
+    const [lon0, latN, lon1, latS] = kk ? kk.kotak : inf.kotak
+    const [minLebar, minDalam] = kk ? [7, 5.5] : modeKec ? [16, 12] : [34, 26]
+    const phi = modeKec ? Math.min(phiWilayah, 0.66) : phiWilayah
     const cx = (pr.keX(lon0) + pr.keX(lon1)) / 2
     const cz = (pr.keZ(latN) + pr.keZ(latS)) / 2
-    const lebar = Math.max(pr.keX(lon1) - pr.keX(lon0), 34)
-    const dalam = Math.max(pr.keZ(latS) - pr.keZ(latN), 26)
-    const kotak = new THREE.Box3(new THREE.Vector3(cx - lebar / 2, 0, cz - dalam / 2), new THREE.Vector3(cx + lebar / 2, inf.tinggi * EXAG + 3, cz + dalam / 2))
-    const sasaran = new THREE.Vector3(cx, Math.max(tinggiDi(cx, cz), 0), cz)
-    return { sasaran, phi: phiWilayah, theta: 0, jarak: jarakPas(kotak, sasaran, phiWilayah, 0, size.width, size.height, ruang) }
-  }, [peta, pr, terpilih, seluruhJabar, kotakJabar, tinggiDi, phiWilayah, size.width, size.height, ruang])
+    const lebar = Math.max(pr.keX(lon1) - pr.keX(lon0), minLebar)
+    const dalam = Math.max(pr.keZ(latS) - pr.keZ(latN), minDalam)
+    const h = Math.max(tinggiDi(cx, cz), 0)
+    // Kecamatan dibingkai dengan tinggi medannya sendiri; puncak tertinggi kab/kota membuat kamera terlalu jauh.
+    const [y0, y1] = kk ? [h - 0.5, h + 3] : [0, inf.tinggi * EXAG + 3]
+    const kotak = new THREE.Box3(new THREE.Vector3(cx - lebar / 2, y0, cz - dalam / 2), new THREE.Vector3(cx + lebar / 2, y1, cz + dalam / 2))
+    const sasaran = new THREE.Vector3(cx, h, cz)
+    return { sasaran, phi, theta: 0, jarak: jarakPas(kotak, sasaran, phi, 0, size.width, size.height, ruang) }
+  }, [peta, pr, terpilih, seluruhJabar, kotakJabar, tinggiDi, phiWilayah, size.width, size.height, ruang, modeKec, dataKec, kecAktif])
+  const kunciKamera = seluruhJabar ? 'jabar' : modeKec ? `${terpilih}|kec|${tampilKec && kecAktif !== null ? kecAktif : ''}` : terpilih
   const awal = useMemo<Pandang>(() => {
     const sasaran = kotakJabar.getCenter(new THREE.Vector3()).setY(0)
     return { sasaran, phi: 0.03, theta: -0.42, jarak: jarakPas(kotakJabar, sasaran, 0.03, -0.42, size.width, size.height, ruang) * 1.04 }
@@ -410,38 +504,49 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
   useEffect(() => {
     setDaftarKeping((lama) => [...lama.map((k) => ({ ...k, turun: true })), { id: ++idKeping.current, nama: terpilih, turun: false }])
   }, [terpilih])
-  const dalamMaket = useCallback((nm: string) => {
-    const k = peta.info.info[nm]?.kotak
-    return !!k && dalamKotak(peta.maket.bbox, k[0], k[1]) && dalamKotak(peta.maket.bbox, k[2], k[3])
-  }, [peta])
+  const dalamMaket = dalamMaketNama
 
   // --- sorot dan klik dengan penembak sinar medan
   const puncakMedan = Math.max(peta.info.elev.max, peta.info.jabar.elev.max) * EXAG + 0.5
   const pilihRef = useRef(onPilih)
   pilihRef.current = onPilih
+  const kecRef = useRef({ onKecamatan, tampilKec, dataKec, daftarKec, kTerpilih, angkat })
+  kecRef.current = { onKecamatan, tampilKec, dataKec, daftarKec, kTerpilih, angkat }
   useEffect(() => {
     const el = gl.domElement
     const sinar = new THREE.Raycaster()
     const ndc = new THREE.Vector2()
     let tekan: { x: number; y: number } | null = null
     let antre = 0
-    const cari = (e: PointerEvent) => {
+    // Wilayah terpilih terangkat dari peta, jadi sinar diuji terhadap permukaan yang memang terlihat.
+    const tinggiTerlihat = (x: number, z: number) => {
+      const { kTerpilih: kt, angkat: a } = kecRef.current
+      const h = tinggiDi(x, z)
+      return kt && wilayahDiTitik(peta.maket, peta.jabar, pr, x, z) === kt ? h + a : h
+    }
+    const cari = (e: PointerEvent): { nm: string | null; kec: number } | null => {
       const r = el.getBoundingClientRect()
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
       sinar.setFromCamera(ndc, camera)
-      const p = tembakMedan(sinar.ray, tinggiDi, puncakMedan)
+      const s = kecRef.current
+      const p = tembakMedan(sinar.ray, tinggiTerlihat, puncakMedan + s.angkat)
       if (!p) return null
       const k = wilayahDiTitik(peta.maket, peta.jabar, pr, p.x, p.z)
-      return k > 0 ? peta.info.wilayah[k - 1] : null
+      const nm = k > 0 ? peta.info.wilayah[k - 1] : null
+      const kec = s.tampilKec && s.dataKec && k === s.kTerpilih ? kecamatanDi(s.dataKec, s.daftarKec, pr.keLon(p.x), pr.keLat(p.z)) : -1
+      return { nm, kec }
     }
     const gerakPointer = (e: PointerEvent) => {
       if (!interaktif || e.pointerType === 'touch') return
       if (tekan && Math.hypot(e.clientX - tekan.x, e.clientY - tekan.y) > 4) return
       cancelAnimationFrame(antre)
       antre = requestAnimationFrame(() => {
-        const nm = cari(e)
+        const h = cari(e)
+        const kec = h && h.kec >= 0 ? h.kec : null
+        const nm = h && kec === null ? h.nm : null
         setSorot((lama) => (lama === nm ? lama : nm))
-        el.style.cursor = nm ? 'pointer' : ''
+        setSorotKec((lama) => (lama === kec ? lama : kec))
+        el.style.cursor = h?.nm ? 'pointer' : ''
       })
     }
     const turun = (e: PointerEvent) => {
@@ -449,8 +554,9 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
     }
     const naik = (e: PointerEvent) => {
       if (tekan && Math.hypot(e.clientX - tekan.x, e.clientY - tekan.y) < 6) {
-        const nm = cari(e)
-        if (nm) pilihRef.current(nm)
+        const h = cari(e)
+        if (h && h.kec >= 0) kecRef.current.onKecamatan(h.kec)
+        else if (h?.nm) pilihRef.current(h.nm)
       }
       tekan = null
     }
@@ -458,6 +564,7 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
       cancelAnimationFrame(antre)
       tekan = null
       setSorot(null)
+      setSorotKec(null)
       el.style.cursor = ''
     }
     el.addEventListener('pointermove', gerakPointer)
@@ -533,7 +640,7 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
       />
       <Kamera
         tujuan={tujuan}
-        kunci={seluruhJabar ? 'jabar' : terpilih}
+        kunci={kunciKamera}
         awal={awal}
         kurangiGerak={kurangiGerak}
         interaktif={interaktif}
@@ -588,6 +695,7 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
             ukuran={diMaket ? ukuranMaket : ukuranJabar}
             bayang={diMaket ? tBayangMaket : tBayangJabar}
             cahaya={cahaya}
+            tipis={modeKec}
             angkat={angkat}
             turun={item.turun}
             gerak={gerak && introSelesai}
@@ -602,7 +710,23 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
               w={w}
               onPilih={onPilih}
               batasKiri={ruang.kiri - 16}
+              sembunyi={modeKec}
             />
+            {tampilKec && item.nama === terpilih && (
+              <>
+                {garisKec.length > 0 && <Line points={garisKec} segments color="#0B1F33" lineWidth={1} transparent opacity={0.55} />}
+                {garisSorot && <Line points={garisSorot} segments color="#0B1F33" lineWidth={2} transparent opacity={0.8} />}
+                {garisPilih && (
+                  <>
+                    {/* Keduanya transparan supaya digambar berurutan; lapis putih tidak menulis kedalaman, jadi garis gelap
+                        di atasnya tidak terpotong-potong */}
+                    <Line points={garisPilih} segments color="#FFFFFF" lineWidth={5.5} transparent opacity={0.9} depthWrite={false} />
+                    <Line points={garisPilih} segments color="#0B1F33" lineWidth={2.6} transparent />
+                  </>
+                )}
+                <LabelKecamatan label={labelKec} terpilih={kecAktif} sorot={sorotKec} batasKiri={ruang.kiri - 16} />
+              </>
+            )}
           </KepingWilayah>
         )
       })}
@@ -622,6 +746,7 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
               w={w}
               onPilih={onPilih}
               batasKiri={ruang.kiri - 16}
+              sembunyi={modeKec}
             />
           ))}
 
@@ -642,7 +767,7 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
         </div>
       </Html>
 
-      {!kurangiGerak && <Hujan jabar={jabar} hujanPerIndeks={hujanPerIndeks} kondisi={kondisi} ringan={ringan} />}
+      {!kurangiGerak && !modeKec && <Hujan jabar={jabar} hujanPerIndeks={hujanPerIndeks} kondisi={kondisi} ringan={ringan} />}
     </>
   )
 }

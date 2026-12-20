@@ -105,7 +105,7 @@ export function Footer() {
         <p className="mx-auto max-w-[1240px] px-5 py-6 text-[12px] leading-relaxed text-white/55 sm:px-8">
           Data banjir: DIBI BNPB dan BPBD melalui dataset Mendeley (CC BY 4.0). Cuaca: Open-Meteo (CC BY 4.0). Elevasi: SRTM
           melalui Terrain Tiles (Mapzen, AWS Open Data). Sungai dan waduk: © kontributor OpenStreetMap (ODbL). Batas wilayah:
-          geoBoundaries (CC BY 3.0 IGO).
+          geoBoundaries (CC BY 3.0 IGO). Batas kecamatan: BPS melalui OCHA HDX (CC BY-IGO).
         </p>
       </div>
     </footer>
