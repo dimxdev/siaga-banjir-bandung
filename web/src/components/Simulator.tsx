@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { angka, BULAN, namaPendek, skor } from '../lib/format'
+import { angka, namaPendek, skor } from '../lib/format'
 import { useTerlihat } from '../lib/hooks'
 import { kelompokkan, muatModel, susunFitur, type Masukan, type ModelSiap } from '../lib/model'
 import { NAIK, statusDari, TURUN, WARNA } from '../lib/status'
 import type { MasukanCuaca, Prediksi, WilayahAktif } from '../lib/types'
+import { PilihBulan } from './PilihBulan'
 import { PilihWilayah } from './PilihWilayah'
 import { SkalaSkor } from './StatusCard'
 
@@ -271,28 +272,7 @@ export function Simulator({ data, wilayah, terpilih }: { data: Prediksi; wilayah
                   setKab(v)
                 }}
               />
-              <div>
-                <label htmlFor="pilih-bulan" className="label-kecil">
-                  Bulan
-                </label>
-                <div className="relative mt-2">
-                  <select
-                    id="pilih-bulan"
-                    value={n.bulan}
-                    onChange={(e) => ubah({ bulan: Number(e.target.value) })}
-                    className="h-12 w-full appearance-none rounded-2xl border border-line bg-white pl-4 pr-11 text-[15px] font-semibold text-ink transition hover:border-sea focus:border-sea"
-                  >
-                    {BULAN.map((b, i) => (
-                      <option key={b} value={i + 1}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-                  <svg className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" width="14" height="14" viewBox="0 0 14 14" aria-hidden>
-                    <path d="M3 5.5 7 9.5l4-4" fill="none" stroke="#4A6272" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </div>
-              </div>
+              <PilihBulan id="pilih-bulan" nilai={n.bulan} onUbah={(bulan) => ubah({ bulan })} />
             </div>
 
             <div className="mt-6">

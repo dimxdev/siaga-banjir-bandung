@@ -185,7 +185,7 @@ export function PilihWilayah({
   const w = terpilih ? WARNA[terpilih.tingkat] : null
 
   return (
-    <div ref={akar} className="@container relative z-20">
+    <div ref={akar} className={`@container relative ${buka ? 'z-30' : 'z-20'}`}>
       <span id={idLabel} className="label-kecil">
         {label}
       </span>
