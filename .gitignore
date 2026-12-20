@@ -1,0 +1,11 @@
+# data pribadi anggota & dokumen panitia: jangan diunggah
+docs/anggota_kelompok.md
+docs/isian_spreadsheet_day1.md
+Guidebook Penugasan - DATASCAPE Academy 2026.pdf
+notebooks/T3_Dataforge.ipynb
+data/raw/_cache_openmeteo/
+data/processed/
+__pycache__/
+.ipynb_checkpoints/
+.claude/
+*.pyc
