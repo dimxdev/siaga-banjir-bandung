@@ -299,8 +299,8 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
         </div>
 
         {/* Judul */}
-        <div className="relative z-10 px-5 pb-6 pt-7 [grid-row:1] sm:px-8 lg:px-0 lg:pb-0 lg:pt-0 lg:[grid-area:2/2]">
-          <div ref={kolomRef} className="lg:w-[440px] xl:w-[460px]">
+        <div className="relative z-10 px-5 pb-6 pt-7 [grid-row:1] sm:px-8 lg:pointer-events-none lg:px-0 lg:pb-0 lg:pt-0 lg:[grid-area:2/2]">
+          <div ref={kolomRef} className="lg:pointer-events-auto lg:w-[440px] xl:w-[460px]">
             <p className="text-[14px] font-semibold text-sea-deep">Prakiraan untuk {tanggalPanjang(data.besok)}</p>
             <h1 className="mt-3 text-[34px] font-extrabold leading-[1.04] text-ink sm:text-[46px] lg:text-[50px]">
               Risiko banjir besok di Bandung Raya
@@ -313,8 +313,8 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
         </div>
 
         {/* Pilihan wilayah dan status */}
-        <div className="relative z-10 px-5 pt-6 [grid-row:4] sm:px-8 lg:px-0 lg:pb-0 lg:pt-6 lg:[grid-area:3/2]">
-          <div className="lg:w-[440px] xl:w-[460px]">
+        <div className="relative z-10 px-5 pt-6 [grid-row:4] sm:px-8 lg:pointer-events-none lg:px-0 lg:pb-0 lg:pt-6 lg:[grid-area:3/2]">
+          <div className="lg:pointer-events-auto lg:w-[440px] xl:w-[460px]">
             <PilihWilayah id="pilih-hero" wilayah={wilayah} nilai={terpilih.nama} onUbah={pilih} />
             <div className="mt-4">
               <StatusCard

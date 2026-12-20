@@ -146,21 +146,29 @@ export function bangunKeping(m: Medan, k: number): Keping | null {
   const pos = m.geo.getAttribute('position').array as Float32Array
   const nrm = m.geo.getAttribute('normal').array as Float32Array
   const uvs = m.geo.getAttribute('uv').array as Float32Array
-  const biner = new Float32Array(kol * bar)
-  let ada = false
+  // Hanya kotak pembatas wilayah yang diproses: titik di luarnya tidak mungkin mencapai ambang 0,5 setelah dihaluskan
+  // (paling tinggi 1/3), jadi hasilnya sama dengan menyisir seluruh grid, tetapi jauh lebih cepat untuk wilayah kecil.
+  const biner = new Uint8Array(kol * bar)
+  let iMin = kol
+  let iMaks = -1
+  let jMin = bar
+  let jMaks = -1
   for (let j = 0; j < bar; j++) {
-    const gj = indeksGrid(j, langkah, grid.h)
+    const baris = indeksGrid(j, langkah, grid.h) * grid.w
     for (let i = 0; i < kol; i++) {
-      const isi = grid.masker[gj * grid.w + indeksGrid(i, langkah, grid.w)] === k ? 1 : 0
-      biner[j * kol + i] = isi
-      if (isi) ada = true
+      if (grid.masker[baris + indeksGrid(i, langkah, grid.w)] !== k) continue
+      biner[j * kol + i] = 1
+      if (i < iMin) iMin = i
+      if (i > iMaks) iMaks = i
+      if (j < jMin) jMin = j
+      if (j > jMaks) jMaks = j
     }
   }
-  if (!ada) return null
+  if (iMaks < 0) return null
   // Haluskan dengan kernel 1-2-1 supaya garis potong tidak bergerigi mengikuti sel grid.
   const f = new Float32Array(kol * bar)
-  for (let j = 0; j < bar; j++) {
-    for (let i = 0; i < kol; i++) {
+  for (let j = Math.max(0, jMin - 1); j <= Math.min(bar - 1, jMaks + 1); j++) {
+    for (let i = Math.max(0, iMin - 1); i <= Math.min(kol - 1, iMaks + 1); i++) {
       let s = 0
       let bobot = 0
       for (let dj = -1; dj <= 1; dj++) {
@@ -189,48 +197,67 @@ export function bangunKeping(m: Medan, k: number): Keping | null {
     u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t,
   })
 
+  // Permukaan atas memakai indeks: titik medan yang dipakai beberapa segitiga cukup disalin sekali.
   const aPos: number[] = []
   const aNrm: number[] = []
   const aUv: number[] = []
+  const aIdx: number[] = []
+  const nomor = new Int32Array(kol * bar).fill(-1)
+  let jumlah = 0
   const dPos: number[] = []
   const dNrm: number[] = []
   const dBawah: number[] = []
   const tepi: [number, number, number][] = []
   let puncak = 0
-  const dorong = (t: Titik) => {
+  const ambil = (v: number) => {
+    if (nomor[v] < 0) {
+      nomor[v] = jumlah++
+      const y = pos[v * 3 + 1]
+      aPos.push(pos[v * 3], y, pos[v * 3 + 2])
+      aNrm.push(nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2])
+      aUv.push(uvs[v * 2], uvs[v * 2 + 1])
+      if (y > puncak) puncak = y
+    }
+    return nomor[v]
+  }
+  // Titik potong di sisi segitiga selalu titik baru.
+  const tambah = (t: Titik) => {
     aPos.push(t.x, t.y, t.z)
     aNrm.push(t.nx, t.ny, t.nz)
     aUv.push(t.u, t.v)
     if (t.y > puncak) puncak = t.y
+    return jumlah++
   }
   const ISO = 0.5
   const potongSegitiga = (va: number, vb: number, vc: number) => {
-    const vs = [va, vb, vc]
-    const fs = [f[va], f[vb], f[vc]]
-    if (fs[0] < ISO && fs[1] < ISO && fs[2] < ISO) return
-    if (fs[0] >= ISO && fs[1] >= ISO && fs[2] >= ISO) {
-      dorong(titik(va))
-      dorong(titik(vb))
-      dorong(titik(vc))
+    const fa = f[va]
+    const fb = f[vb]
+    const fc = f[vc]
+    if (fa < ISO && fb < ISO && fc < ISO) return
+    if (fa >= ISO && fb >= ISO && fc >= ISO) {
+      aIdx.push(ambil(va), ambil(vb), ambil(vc))
       return
     }
+    const vs = [va, vb, vc]
+    const fs = [fa, fb, fc]
     const poli: Titik[] = []
+    const nomorPoli: number[] = []
     const potong: Titik[] = []
     for (let e = 0; e < 3; e++) {
       const fi = fs[e]
       const fj = fs[(e + 1) % 3]
-      if (fi >= ISO) poli.push(titik(vs[e]))
+      if (fi >= ISO) {
+        poli.push(titik(vs[e]))
+        nomorPoli.push(ambil(vs[e]))
+      }
       if (fi >= ISO !== fj >= ISO) {
         const t = antara(titik(vs[e]), titik(vs[(e + 1) % 3]), (ISO - fi) / (fj - fi))
         poli.push(t)
+        nomorPoli.push(tambah(t))
         potong.push(t)
       }
     }
-    for (let s = 1; s < poli.length - 1; s++) {
-      dorong(poli[0])
-      dorong(poli[s])
-      dorong(poli[s + 1])
-    }
+    for (let s = 1; s < poli.length - 1; s++) aIdx.push(nomorPoli[0], nomorPoli[s], nomorPoli[s + 1])
     if (potong.length !== 2) return
     const [p, q] = potong
     let cx = 0
@@ -253,12 +280,25 @@ export function bangunKeping(m: Medan, k: number): Keping | null {
     }
     tepi.push([p.x, p.y + 0.05, p.z], [q.x, q.y + 0.05, q.z])
   }
-  for (let j = 0; j < bar - 1; j++) {
-    for (let i = 0; i < kol - 1; i++) {
+  for (let j = Math.max(0, jMin - 1); j <= Math.min(bar - 2, jMaks); j++) {
+    for (let i = Math.max(0, iMin - 1); i <= Math.min(kol - 2, iMaks); i++) {
       const a = j * kol + i
       const b = a + 1
       const c = a + kol
       const d = c + 1
+      const fa = f[a]
+      const fb = f[b]
+      const fc = f[c]
+      const fd = f[d]
+      // Sel yang utuh di dalam atau utuh di luar wilayah (hampir semuanya) tidak perlu dipotong.
+      if (fa >= ISO && fb >= ISO && fc >= ISO && fd >= ISO) {
+        const na = ambil(a)
+        const nc = ambil(c)
+        const nb = ambil(b)
+        aIdx.push(na, nc, nb, nb, nc, ambil(d))
+        continue
+      }
+      if (fa < ISO && fb < ISO && fc < ISO && fd < ISO) continue
       potongSegitiga(a, c, b)
       potongSegitiga(b, c, d)
     }
@@ -267,6 +307,7 @@ export function bangunKeping(m: Medan, k: number): Keping | null {
   atas.setAttribute('position', new THREE.Float32BufferAttribute(aPos, 3))
   atas.setAttribute('normal', new THREE.Float32BufferAttribute(aNrm, 3))
   atas.setAttribute('uv', new THREE.Float32BufferAttribute(aUv, 2))
+  atas.setIndex(aIdx)
   const dinding = new THREE.BufferGeometry()
   dinding.setAttribute('position', new THREE.Float32BufferAttribute(dPos, 3))
   dinding.setAttribute('normal', new THREE.Float32BufferAttribute(dNrm, 3))
