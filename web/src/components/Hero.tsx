@@ -1,8 +1,9 @@
-import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useDiLayar, useGerakDikurangi, useMedia } from '../lib/hooks'
 import { adaWebGL } from '../lib/webgl'
-import { namaPendek, skor, tanggalPanjang } from '../lib/format'
+import { jamWIB, namaPendek, skor, tanggalPanjang } from '../lib/format'
 import { TINGGI_DILEBIHKAN } from './scene/konstanta'
+import { suasanaPada, waktuUji, type Suasana } from './scene/matahari'
 import { WARNA } from '../lib/status'
 import type { Prediksi, WilayahAktif } from '../lib/types'
 import type { Ruang } from './scene/Kamera'
@@ -87,7 +88,27 @@ function Kompas({ kompasRef }: { kompasRef: RefObject<HTMLDivElement | null> }) 
   )
 }
 
-function Legenda({ hujan, petunjuk }: { hujan: boolean; petunjuk: string | null }) {
+/** Suasana langit Bandung saat ini, diperbarui tiap menit; ?jam=07.30 di alamat menahan waktu simulasi. */
+function useSuasana() {
+  const [suasana, setSuasana] = useState<Suasana>(() => {
+    const uji = waktuUji()
+    return suasanaPada(uji ?? new Date(), uji !== null)
+  })
+  useEffect(() => {
+    if (suasana.uji) return
+    const id = window.setInterval(() => setSuasana(suasanaPada(new Date())), 60_000)
+    return () => window.clearInterval(id)
+  }, [suasana.uji])
+  return suasana
+}
+
+function teksCahaya(s: Suasana) {
+  const fase = s.fase[0].toUpperCase() + s.fase.slice(1)
+  const ket = s.kekuatan > 0.05 ? 'bayangan mengikuti posisi matahari' : s.fase === 'fajar' ? 'matahari belum terbit' : 'matahari sudah terbenam'
+  return `${fase} di Bandung, ${jamWIB(s.waktu.toISOString())} WIB${s.uji ? ' (simulasi)' : ''}: ${ket}`
+}
+
+function Legenda({ hujan, petunjuk, cahaya }: { hujan: boolean; petunjuk: string | null; cahaya: string | null }) {
   return (
     <div className="rounded-2xl border border-line bg-white/92 px-3.5 py-2.5 text-[12px] text-ink-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
@@ -117,6 +138,7 @@ function Legenda({ hujan, petunjuk }: { hujan: boolean; petunjuk: string | null 
       <div className="mt-1.5 text-[11.5px] text-muted">
         Relief asli, tinggi dilebihkan {String(TINGGI_DILEBIHKAN).replace('.', ',')}×{petunjuk ? ` · ${petunjuk}` : ''}
       </div>
+      {cahaya && <div className="mt-0.5 text-[11.5px] text-muted">{cahaya}</div>}
     </div>
   )
 }
@@ -135,6 +157,7 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
   const sempit = useMedia('(max-width: 640px)')
   const lebar = useMedia('(min-width: 1024px)')
   const kurangiGerak = useGerakDikurangi()
+  const suasana = useSuasana()
   const [webgl] = useState(adaWebGL)
   const [petaRef, diLayar] = useDiLayar<HTMLDivElement>('80px')
   const kolomRef = useRef<HTMLDivElement>(null)
@@ -184,7 +207,8 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
         {/* Maket 3D: latar penuh di layar lebar, blok penuh selebar layar di ponsel */}
         <div
           ref={petaRef}
-          className="relative isolate h-[62svh] min-h-[420px] max-h-[680px] overflow-hidden bg-[#E6F0F2] [grid-row:2] lg:h-auto lg:max-h-none lg:min-h-0 lg:[grid-area:1/1/-1/-1]"
+          className="relative isolate h-[62svh] min-h-[420px] max-h-[680px] overflow-hidden [grid-row:2] lg:h-auto lg:max-h-none lg:min-h-0 lg:[grid-area:1/1/-1/-1]"
+          style={{ background: webgl ? `linear-gradient(180deg, ${suasana.cakrawala} 0%, ${suasana.bawah} 100%)` : '#E6F0F2' }}
         >
           {webgl ? (
             <>
@@ -201,6 +225,7 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
                     kurangiGerak={kurangiGerak}
                     aktif={diLayar}
                     ruang={ruang}
+                    suasana={suasana}
                     onArah={onArah}
                     onSiap={onSiap}
                   />
@@ -259,14 +284,18 @@ export function Hero({ data, wilayah, terpilih, onPilih, laporan, onLaporan }: {
               </button>
             </div>
             <div className="pointer-events-auto hidden lg:block">
-              <Legenda hujan={!kurangiGerak} petunjuk={sentuh ? 'Ketuk wilayah untuk memilih' : 'Seret untuk memutar, klik wilayah untuk memilih'} />
+              <Legenda
+                hujan={!kurangiGerak}
+                petunjuk={sentuh ? 'Ketuk wilayah untuk memilih' : 'Seret untuk memutar, klik wilayah untuk memilih'}
+                cahaya={webgl ? teksCahaya(suasana) : null}
+              />
             </div>
           </div>
         </div>
 
         {/* Di layar sempit legenda turun ke bawah maket supaya peta tidak tertutup */}
         <div className="px-5 pt-3 [grid-row:3] sm:px-8 lg:hidden">
-          <Legenda hujan={!kurangiGerak} petunjuk={sempit ? null : 'Ketuk wilayah untuk memilih'} />
+          <Legenda hujan={!kurangiGerak} petunjuk={sempit ? null : 'Ketuk wilayah untuk memilih'} cahaya={webgl ? teksCahaya(suasana) : null} />
         </div>
 
         {/* Judul */}

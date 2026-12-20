@@ -62,6 +62,13 @@ const fragmentMedan = /* glsl */ `
   uniform vec3 uLatar;
   uniform sampler2D uGenang;
   uniform vec3 uAir;
+  uniform sampler2D uBayang;
+  uniform float uBayangAda;
+  uniform vec4 uMatahari;
+  uniform vec4 uAwan;
+  uniform vec4 uRona;
+  uniform vec3 uLatarBawah;
+  uniform float uTinggiLayar;
   varying vec3 vN;
   varying vec2 vUv;
   varying float vY;
@@ -83,6 +90,18 @@ const fragmentMedan = /* glsl */ `
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(acak(i), acak(i + vec2(1.0, 0.0)), u.x), mix(acak(i + vec2(0.0, 1.0)), acak(i + vec2(1.0, 1.0)), u.x), u.y);
   }
+  // Acak tanpa sin, tetap stabil untuk koordinat besar (pola awan terus bergeser).
+  float acakAwan(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  float derauAwan(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(acakAwan(i), acakAwan(i + vec2(1.0, 0.0)), u.x), mix(acakAwan(i + vec2(0.0, 1.0)), acakAwan(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
 
   void main() {
     // Warna wilayah dicampur dari empat titik grid terdekat supaya batasnya halus.
@@ -103,14 +122,39 @@ const fragmentMedan = /* glsl */ `
     }
 
     vec3 n = normalize(vN);
-    float dif = max(dot(n, uCahaya), 0.0);
     float langit = 0.5 + 0.5 * n.y;
-    vec3 dasar = mix(vec3(0.918, 0.953, 0.953), vec3(0.988, 0.992, 0.992), smoothstep(0.8, 7.5, vY));
+    // Rona langit hanya mengubah warna dasar medan; warna status tetap sama dengan legenda.
+    vec3 dasar = mix(vec3(0.918, 0.953, 0.953), vec3(0.988, 0.992, 0.992), smoothstep(0.8, 7.5, vY)) * uRona.rgb;
     vec3 warna = mix(dasar, c.rgb, c.a);
+
+    // Cahaya peta dari barat laut selalu ada supaya relief terbaca. Di siang hari matahari sungguhan ikut menyinari,
+    // lengkap dengan bayangan gunung (uBayang) dan bayangan awan. Keduanya dinormalkan terhadap tanah datar,
+    // jadi dataran tetap sama terangnya dan yang berubah hanya lereng dan bayangannya.
+    float rel = max(dot(n, uCahaya), 0.0) / max(uCahaya.y, 0.25);
+    float awan = 0.0;
+    if (uMatahari.w > 0.0) {
+      vec3 L = uMatahari.xyz;
+      float sinar = mix(1.0, texture2D(uBayang, vUv).r, uBayangAda);
+      // Sisi teduh tetap mendapat cahaya langit (0,35) supaya bayangan lembut dan warna status tidak menjadi kusam.
+      float relMatahari = max(max(dot(n, L), 0.0) / max(L.y, 0.25) * sinar, 0.35);
+      // Matahari tengah hari hampir tegak lurus dan meratakan relief, jadi saat itu cahaya peta tetap dominan.
+      rel = mix(rel, relMatahari, uMatahari.w * (1.0 - 0.75 * smoothstep(0.55, 0.95, L.y)));
+      if (uAwan.w > 0.0) {
+        // Pola awan setinggi 13 km diproyeksikan ke medan searah sinar matahari; awan meredupkan sinar langsung.
+        vec2 p = vPos.xz + L.xz / max(L.y, 0.2) * (13.0 - vY);
+        // Gumpalan awan selebar 5-10 km; ambang uAwan.z = 0,6 menutup sekitar seperlima langit.
+        vec2 q = p * 0.09 + uAwan.xy;
+        float f = derauAwan(q) * 0.55 + derauAwan(q * 2.07 + 13.1) * 0.3 + derauAwan(q * 4.3 - 7.7) * 0.15;
+        awan = smoothstep(uAwan.z, uAwan.z + 0.05, f) * uAwan.w;
+        // Di bawah awan tanah lebih redup, tetapi relief tetap terbaca karena cahaya langit masih ada.
+        rel *= 1.0 - 0.5 * awan;
+      }
+    }
+    float dif = 0.78 * (1.0 + (rel - 1.0) * uRona.a);
     // Lereng yang membelakangi cahaya condong ke biru batu, bukan sekadar digelapkan,
     // supaya warna oranye Waspada tidak berubah menjadi cokelat di bagian teduh.
     vec3 bayang = vec3(0.33, 0.42, 0.53);
-    float terang = 0.5 + 0.47 * dif + 0.15 * langit;
+    float terang = 0.5 + 0.47 * clamp(dif, 0.0, 1.0) + 0.15 * langit;
     warna *= 0.78 + 0.22 * min(terang, 1.0) + 0.6 * max(terang - 1.0, 0.0);
     warna = mix(warna, bayang, clamp(1.0 - terang, 0.0, 0.5) * 0.85);
 
@@ -144,7 +188,7 @@ const fragmentMedan = /* glsl */ `
       // Kilau hanya di waduk: derau acak yang bergeser pelan, memudar bila dilihat dari jauh.
       float n = derau(q * 2.1 + vec2(uWaktu * 0.32, uWaktu * 0.17)) * 0.6 + derau(q * 4.3 - vec2(uWaktu * 0.23, uWaktu * 0.29)) * 0.4;
       float kilau = smoothstep(0.66, 0.8, n) * waduk * (1.0 - smoothstep(0.08, 0.3, skala));
-      vec3 cair = c.rgb * (0.96 + 0.06 * dif);
+      vec3 cair = c.rgb * (0.96 + 0.06 * clamp(dif, 0.0, 1.0)) * mix(vec3(1.0), uRona.rgb, 0.6);
       cair = mix(cair, vec3(0.94, 0.98, 0.99), fresnel * 0.55);
       cair += kilau * 0.22;
       warna = mix(warna, cair, air);
@@ -163,8 +207,10 @@ const fragmentMedan = /* glsl */ `
     }
     if (uPudar > 0.0) {
       // Tepi grid memudar ke warna latar supaya peta tidak terlihat seperti lembaran persegi.
+      // Warna latar mengikuti gradasi langit di belakang kanvas: uLatar di atas, uLatarBawah di bawah.
       vec2 sel = min(vUv, 1.0 - vUv) * uUkuran;
-      warna = mix(uLatar, warna, smoothstep(0.0, uPudar, min(sel.x, sel.y)));
+      vec3 latar = mix(uLatarBawah, uLatar, clamp(gl_FragCoord.y / uTinggiLayar, 0.0, 1.0));
+      warna = mix(latar, warna, smoothstep(0.0, uPudar, min(sel.x, sel.y)));
     }
     gl_FragColor = vec4(warna, 1.0);
     ${KABUT}
@@ -182,6 +228,38 @@ export type OpsiMedan = {
   pudar?: number
   /** muka genang per titik grid (R8, filter linear) untuk simulasi naikkan air */
   genang?: { tekstur: THREE.Texture; awal: number; langkah: number }
+  /** bayangan gunung per titik grid (R8): 1 terkena matahari, 0 tertutup */
+  bayang?: THREE.Texture
+  /** uniform cahaya yang dibagi semua bahan medan satu adegan */
+  cahaya?: CahayaAdegan
+}
+
+/** Uniform bersama satu adegan: matahari, awan, rona langit, dan warna latar. Mengubah nilainya cukup sekali. */
+export type CahayaAdegan = {
+  /** xyz arah ke matahari, w bobotnya (0 malam, 1 siang) */
+  uMatahari: { value: THREE.Vector4 }
+  /** xy geser pola awan, z ambang tutupan awan, w kekuatan bayang awan */
+  uAwan: { value: THREE.Vector4 }
+  /** rgb pengali warna dasar medan, a kontras bayang lereng */
+  uRona: { value: THREE.Vector4 }
+  /** 0..1, bayangan gunung memudar masuk saat pertama kali selesai dihitung */
+  uBayangAda: { value: number }
+  uLatar: { value: THREE.Color }
+  uLatarBawah: { value: THREE.Color }
+  /** tinggi kanvas dalam piksel perangkat, untuk gradasi latar */
+  uTinggiLayar: { value: number }
+}
+
+export function buatCahayaAdegan(): CahayaAdegan {
+  return {
+    uMatahari: { value: new THREE.Vector4(0, 1, 0, 0) },
+    uAwan: { value: new THREE.Vector4(0, 0, 0.6, 0) },
+    uRona: { value: new THREE.Vector4(1, 1, 1, 1) },
+    uBayangAda: { value: 0 },
+    uLatar: { value: warnaMentah(WARNA_KABUT) },
+    uLatarBawah: { value: warnaMentah(WARNA_KABUT) },
+    uTinggiLayar: { value: 1 },
+  }
 }
 
 export function bahanMedan(o: OpsiMedan) {
@@ -197,10 +275,11 @@ export function bahanMedan(o: OpsiMedan) {
     uDalam: { value: o.dalam ?? 0 },
     uWarnaTetap: { value: o.warnaTetap ?? new THREE.Vector4(0, 0, 0, 0) },
     uPudar: { value: o.pudar ?? 0 },
-    uLatar: { value: warnaMentah(WARNA_KABUT) },
     uGenang: { value: o.genang?.tekstur ?? null },
     // x: muka air (m), negatif berarti simulasi mati; y dan z: penerjemah kode tekstur ke meter
     uAir: { value: new THREE.Vector3(-1, o.genang?.awal ?? 0, o.genang?.langkah ?? 1) },
+    uBayang: { value: o.bayang ?? null },
+    ...(o.cahaya ?? buatCahayaAdegan()),
   })
   return new THREE.ShaderMaterial({
     uniforms,
@@ -222,6 +301,11 @@ export function teksturIndeks(data: Uint8Array, w: number, h: number) {
   t.unpackAlignment = 1
   t.needsUpdate = true
   return t
+}
+
+/** Tekstur bayangan gunung (1 byte per texel), awalnya terang semua sampai bayangan selesai dihitung. */
+export function teksturBayang(w: number, h: number) {
+  return teksturGenang(new Uint8Array(w * h).fill(255), w, h)
 }
 
 /** Tekstur muka genang (1 byte per titik grid) dengan filter linear supaya tepi air halus. */

@@ -2,6 +2,7 @@
  * Maket 3D Jawa Barat dari data elevasi asli: relief seluruh provinsi (±650 m) dengan Cekungan Bandung
  * beresolusi tinggi (±290 m) di tengahnya. Warna tiap kabupaten/kota mengikuti status risiko besok,
  * wilayah terpilih terangkat dari peta, hujan turun sesuai prakiraan besok, dan Citarum mengalir ke laut.
+ * Cahayanya mengikuti posisi matahari di Bandung saat itu: arah sinar, bayangan gunung, bayangan awan, dan warna langit.
  */
 import { Html, Line, OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
@@ -11,10 +12,12 @@ import type { Line2, LineMaterial, OrbitControls as OrbitControlsImpl } from 'th
 import { namaPendek, skor } from '../../lib/format'
 import { WARNA } from '../../lib/status'
 import type { Status, WilayahAktif } from '../../lib/types'
-import { bahanDinding, bahanMedan, teksturIndeks, teksturPalet, warnaMentah, WARNA_KABUT } from './bahan'
+import { bahanDinding, bahanMedan, buatCahayaAdegan, teksturBayang, teksturIndeks, teksturPalet, warnaMentah, WARNA_KABUT, type CahayaAdegan } from './bahan'
+import { gabungSampler, hitungBayangan, pengambilTinggi, sudutAntara, type Lembar } from './bayangan'
 import { Hujan } from './Hujan'
 import { jarakPas, Kamera, type Kondisi, type Pandang, type Ruang } from './Kamera'
 import { bangunKeping, bangunMedan, dalamMedan, tembakMedan, wilayahDiTitik, type Medan } from './medan'
+import type { Suasana } from './matahari'
 import { buatProyeksi, dalamKotak, EXAG, LAUT, muatPeta, rapatkan, WADUK, type Peta } from './peta'
 
 export type { Ruang } from './Kamera'
@@ -50,6 +53,8 @@ export type PropsDiorama = {
   /** maket sedang terlihat di layar; animasi berhenti bila tidak */
   aktif: boolean
   ruang: Ruang
+  /** posisi matahari dan warna langit Bandung saat ini */
+  suasana: Suasana
   onArah?: (sudut: number) => void
   onSiap?: () => void
 }
@@ -92,13 +97,15 @@ function warnaDinding(s: Status) {
   return warnaMentah(WARNA[s].isi).lerp(warnaMentah(WARNA[s].tinta), 0.3)
 }
 
-function KepingWilayah({ medan, k, tingkat, indeks, palet, ukuran, angkat, turun, gerak, onHilang, children }: {
+function KepingWilayah({ medan, k, tingkat, indeks, palet, ukuran, bayang, cahaya, angkat, turun, gerak, onHilang, children }: {
   medan: Medan
   k: number
   tingkat: Status
   indeks: THREE.Texture
   palet: THREE.Texture
   ukuran: [number, number]
+  bayang: THREE.Texture
+  cahaya: CahayaAdegan
   angkat: number
   turun: boolean
   gerak: boolean
@@ -112,8 +119,8 @@ function KepingWilayah({ medan, k, tingkat, indeks, palet, ukuran, angkat, turun
   const hilang = useRef(false)
   const bahanAtas = useMemo(() => {
     const [r, g, b] = WARNA[tingkat].rgb
-    return bahanMedan({ indeks, palet, ukuran, warnaTetap: new THREE.Vector4(r / 255, g / 255, b / 255, 0.62) })
-  }, [indeks, palet, ukuran, tingkat])
+    return bahanMedan({ indeks, palet, ukuran, bayang, cahaya, warnaTetap: new THREE.Vector4(r / 255, g / 255, b / 255, 0.62) })
+  }, [indeks, palet, ukuran, bayang, cahaya, tingkat])
   const bahanSisi = useMemo(() => bahanDinding(warnaDinding(tingkat)), [tingkat])
   useEffect(() => () => {
     data?.atas.dispose()
@@ -150,7 +157,7 @@ function KepingWilayah({ medan, k, tingkat, indeks, palet, ukuran, angkat, turun
 }
 
 // ----------------------------------------------------------------------------- adegan
-function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interaktif, kurangiGerak, ringan, aktif, ruang, onArah, onSiap }: PropsDiorama & { peta: Peta }) {
+function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interaktif, kurangiGerak, ringan, aktif, ruang, suasana, onArah, onSiap }: PropsDiorama & { peta: Peta }) {
   const { size, camera, gl, scene, invalidate } = useThree()
   const kontrol = useRef<OrbitControlsImpl>(null)
   const gerak = aktif && !kurangiGerak
@@ -182,10 +189,32 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
   const palet = useMemo(() => teksturPalet(), [])
   const ukuranMaket = useMemo<[number, number]>(() => [peta.maket.w, peta.maket.h], [peta])
   const ukuranJabar = useMemo<[number, number]>(() => [peta.jabar.w, peta.jabar.h], [peta])
-  const bahanMaket = useMemo(() => bahanMedan({ indeks: tMaket, ukuran: ukuranMaket, palet }), [tMaket, ukuranMaket, palet])
+  // Cahaya bersama semua bahan medan, dan tekstur bayangan gunung. Relief Jawa Barat cukup setengah resolusi,
+  // begitu pula maket di perangkat ringan supaya HP menghitung seperempatnya saja.
+  const cahaya = useMemo(() => buatCahayaAdegan(), [])
+  const lebarBayangMaket = Math.ceil(peta.maket.w / (ringan ? 2 : 1))
+  const tinggiBayangMaket = Math.ceil(peta.maket.h / (ringan ? 2 : 1))
+  const tBayangMaket = useMemo(() => teksturBayang(lebarBayangMaket, tinggiBayangMaket), [lebarBayangMaket, tinggiBayangMaket])
+  const lebarBayangJabar = Math.ceil(peta.jabar.w / 2)
+  const tinggiBayangJabar = Math.ceil(peta.jabar.h / 2)
+  const tBayangJabar = useMemo(() => teksturBayang(lebarBayangJabar, tinggiBayangJabar), [lebarBayangJabar, tinggiBayangJabar])
+  const bahanMaket = useMemo(
+    () => bahanMedan({ indeks: tMaket, ukuran: ukuranMaket, palet, bayang: tBayangMaket, cahaya }),
+    [tMaket, ukuranMaket, palet, tBayangMaket, cahaya],
+  )
   const bahanJabar = useMemo(
-    () => bahanMedan({ indeks: tJabar, ukuran: ukuranJabar, palet, tenggelam: [maket.x0 + 0.05, maket.z0 + 0.05, maket.x1 - 0.05, maket.z1 - 0.05], dalam: 2, pudar: 28 }),
-    [tJabar, ukuranJabar, palet, maket],
+    () =>
+      bahanMedan({
+        indeks: tJabar,
+        ukuran: ukuranJabar,
+        palet,
+        bayang: tBayangJabar,
+        cahaya,
+        tenggelam: [maket.x0 + 0.05, maket.z0 + 0.05, maket.x1 - 0.05, maket.z1 - 0.05],
+        dalam: 2,
+        pudar: 28,
+      }),
+    [tJabar, ukuranJabar, palet, tBayangJabar, cahaya, maket],
   )
   useEffect(() => {
     const d = palet.image.data as Uint8Array
@@ -213,6 +242,67 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
     tJabar.dispose()
     palet.dispose()
   }, [tMaket, tJabar, palet])
+  useEffect(() => () => {
+    tBayangMaket.dispose()
+    tBayangJabar.dispose()
+  }, [tBayangMaket, tBayangJabar])
+
+  // --- matahari dan langit: arah sinar, rona, warna latar, kabut
+  const gerakRef = useRef(false)
+  gerakRef.current = gerak
+  const bayangSasaran = useRef(0)
+  useEffect(() => {
+    const [x, y, z] = suasana.matahari.arah
+    cahaya.uMatahari.value.set(x, y, z, suasana.kekuatan)
+    cahaya.uRona.value.set(suasana.rona[0], suasana.rona[1], suasana.rona[2], suasana.kontras)
+    // Awan tipis menutup sekitar seperlima langit; bayangannya hanya ada saat matahari bersinar.
+    cahaya.uAwan.value.z = 0.6
+    cahaya.uAwan.value.w = suasana.kekuatan * 0.9
+    cahaya.uLatar.value.copy(warnaMentah(suasana.cakrawala))
+    cahaya.uLatarBawah.value.copy(warnaMentah(suasana.bawah))
+    ;(scene.fog as THREE.Fog | null)?.color.set(suasana.cakrawala)
+    invalidate()
+  }, [suasana, cahaya, scene, invalidate])
+
+  // --- bayangan gunung: dihitung ulang bila matahari bergeser lebih dari 0,35° atau teksturnya baru, dibagi ke beberapa bingkai
+  const terhitung = useRef<{ arah: readonly number[]; tekstur: THREE.Texture } | null>(null)
+  useEffect(() => {
+    const arah = suasana.matahari.arah
+    if (suasana.kekuatan <= 0) return
+    const lalu = terhitung.current
+    if (lalu && lalu.tekstur === tBayangMaket && sudutAntara(arah, lalu.arah) < 0.35) return
+    const puncak = Math.max(peta.info.elev.max, peta.info.jabar.elev.max) * EXAG
+    const ambilMaket = pengambilTinggi(peta.maket, maket, EXAG)
+    const ambilJabar = pengambilTinggi(peta.jabar, jabar, EXAG)
+    const lembarMaket: Lembar = { x0: maket.x0, z0: maket.z0, x1: maket.x1, z1: maket.z1, lebar: lebarBayangMaket, tinggi: tinggiBayangMaket, w: peta.maket.w, h: peta.maket.h }
+    const lembarJabar: Lembar = { x0: jabar.x0, z0: jabar.z0, x1: jabar.x1, z1: jabar.z1, lebar: lebarBayangJabar, tinggi: tinggiBayangJabar, w: peta.jabar.w, h: peta.jabar.h }
+    const hasilMaket = new Uint8Array(lembarMaket.lebar * lembarMaket.tinggi)
+    const hasilJabar = new Uint8Array(lembarJabar.lebar * lembarJabar.tinggi)
+    const kerja = [
+      hitungBayangan(hasilMaket, lembarMaket, gabungSampler(ambilMaket, ambilJabar), arah, { puncak, sel: 0.3 }),
+      hitungBayangan(hasilJabar, lembarJabar, ambilJabar, arah, { puncak, sel: 0.65 }),
+    ]
+    let k = 0
+    let id = 0
+    const lanjut = () => {
+      const mulai = performance.now()
+      while (k < kerja.length && performance.now() - mulai < 6) if (kerja[k].next().done) k++
+      if (k < kerja.length) {
+        id = window.setTimeout(lanjut, 0)
+        return
+      }
+      ;(tBayangMaket.image.data as Uint8Array).set(hasilMaket)
+      ;(tBayangJabar.image.data as Uint8Array).set(hasilJabar)
+      tBayangMaket.needsUpdate = true
+      tBayangJabar.needsUpdate = true
+      terhitung.current = { arah, tekstur: tBayangMaket }
+      bayangSasaran.current = 1
+      if (!gerakRef.current) cahaya.uBayangAda.value = 1
+      invalidate()
+    }
+    id = window.setTimeout(lanjut, 0)
+    return () => window.clearTimeout(id)
+  }, [suasana, peta, maket, jabar, lebarBayangMaket, tinggiBayangMaket, lebarBayangJabar, tinggiBayangJabar, tBayangMaket, tBayangJabar, cahaya, invalidate])
 
   // --- garis batas dan sungai
   const garis = useMemo(() => {
@@ -364,10 +454,18 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
       kabut.near = d * 0.95
       kabut.far = d * 2.5
     }
+    cahaya.uTinggiLayar.value = s.gl.domElement.height
+    // Bayangan gunung memudar masuk sekitar satu detik setelah selesai dihitung.
+    if (cahaya.uBayangAda.value < bayangSasaran.current) {
+      cahaya.uBayangAda.value = gerak ? Math.min(bayangSasaran.current, cahaya.uBayangAda.value + dt * 0.9) : bayangSasaran.current
+    }
     if (gerak) {
       const t = s.clock.elapsedTime
       bahanMaket.uniforms.uWaktu.value = t
       bahanJabar.uniforms.uWaktu.value = t
+      // Awan bergerak pelan ke timur, searah angin muson barat bulan Desember.
+      cahaya.uAwan.value.x -= dt * 0.042
+      cahaya.uAwan.value.y -= dt * 0.01
       const skala = 150 / d
       alir.current.forEach((l, i) => {
         if (!l) return
@@ -455,6 +553,8 @@ function Adegan({ peta, wilayah, terpilih, besok, seluruhJabar, onPilih, interak
             indeks={diMaket ? tMaket : tJabar}
             palet={palet}
             ukuran={diMaket ? ukuranMaket : ukuranJabar}
+            bayang={diMaket ? tBayangMaket : tBayangJabar}
+            cahaya={cahaya}
             angkat={angkat}
             turun={item.turun}
             gerak={gerak && introSelesai}
