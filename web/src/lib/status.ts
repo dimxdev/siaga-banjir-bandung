@@ -6,5 +6,9 @@ export const WARNA: Record<Status, { isi: string; tinta: string; lembut: string;
   Siaga: { isi: '#F04438', tinta: '#B42318', lembut: '#FEECEB', rgb: [240, 68, 56] },
 }
 
+/** Arah geseran skor oleh satu faktor (dipakai simulator dan kartu status). */
+export const NAIK = '#D9480F'
+export const TURUN = '#1D7FB8'
+
 export const statusDari = (p: number, ambang: Ambang): Status =>
   p >= ambang.siaga ? 'Siaga' : p >= ambang.waspada ? 'Waspada' : 'Aman'

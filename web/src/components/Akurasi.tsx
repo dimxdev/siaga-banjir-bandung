@@ -2,6 +2,7 @@ import { angka, persen } from '../lib/format'
 import { WARNA } from '../lib/status'
 import type { Status } from '../lib/types'
 import { TabelData } from './Detail'
+import { Motif } from './Motif'
 
 // Hasil evaluasi pada data uji 2025 (notebook 03_model_training_evaluasi).
 const PER_STATUS: [Status, number][] = [['Aman', 0.015], ['Waspada', 0.059], ['Siaga', 0.138]]
@@ -75,7 +76,8 @@ function KolomStatus() {
 
 export function Akurasi() {
   return (
-    <section id="akurasi" className="mx-auto max-w-[1240px] px-5 py-16 sm:px-8 lg:py-24">
+    <section id="akurasi" className="relative isolate mx-auto max-w-[1240px] px-5 py-16 sm:px-8 lg:py-24">
+      <Motif letak="kepala" />
       <div className="max-w-[46rem]">
         <h2 className="text-[28px] font-extrabold leading-tight text-ink sm:text-[34px]">Seberapa bisa dipercaya?</h2>
         <p className="mt-3 text-[15px] leading-relaxed text-ink-2">

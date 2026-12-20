@@ -72,7 +72,7 @@ function Halaman({ data }: { data: Prediksi }) {
   return (
     <>
       <Topbar dibuat={data.dibuat} />
-      <main>
+      <main className="overflow-x-clip">
         <Hero
           data={data}
           wilayah={wilayah}

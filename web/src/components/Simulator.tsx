@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { angka, BULAN, namaPendek, skor } from '../lib/format'
 import { useTerlihat } from '../lib/hooks'
 import { kelompokkan, muatModel, susunFitur, type Masukan, type ModelSiap } from '../lib/model'
-import { statusDari, WARNA } from '../lib/status'
+import { NAIK, statusDari, TURUN, WARNA } from '../lib/status'
 import type { MasukanCuaca, Prediksi, WilayahAktif } from '../lib/types'
 import { PilihWilayah } from './Hero'
 import { SkalaSkor } from './StatusCard'
@@ -97,8 +97,6 @@ const SKENARIO: { nama: string; nilai: Omit<Nilai, 'bulan'> }[] = [
   },
 ]
 
-const NAIK = '#D9480F'
-const TURUN = '#1D7FB8'
 
 function Penggeser({ g, nilai, onUbah, catatan, terkunci = false }: {
   g: Geser

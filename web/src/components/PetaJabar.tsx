@@ -4,6 +4,7 @@ import { namaPendek, skor } from '../lib/format'
 import { useLebar } from '../lib/hooks'
 import { WARNA } from '../lib/status'
 import type { Ambang, Status, WilayahAktif } from '../lib/types'
+import { Motif } from './Motif'
 
 // Isian peta: campuran warna status dengan putih agar blok besar tidak terlalu menyala.
 const ISI: Record<Status, string> = { Aman: '#7DD7AD', Waspada: '#FBC278', Siaga: '#F79892' }
@@ -34,7 +35,8 @@ export function PetaJabar({ wilayah, terpilih, onPilih, ambang }: {
   const skala = (p: number) => `${Math.min(Math.max(p, 0), 1) * 100}%`
 
   return (
-    <section id="jabar" className="mx-auto max-w-[1240px] px-5 py-16 sm:px-8 lg:py-24">
+    <section id="jabar" className="relative isolate mx-auto max-w-[1240px] px-5 py-16 sm:px-8 lg:py-24">
+      <Motif letak="kepala" />
       <div className="max-w-[44rem]">
         <h2 className="text-[28px] font-extrabold leading-tight text-ink sm:text-[34px]">27 kabupaten/kota di Jawa Barat, besok</h2>
         <p className="mt-3 text-[15px] leading-relaxed text-ink-2">

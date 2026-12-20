@@ -7,6 +7,7 @@ import { adaWebGL } from '../lib/webgl'
 import { TabelData } from './Detail'
 import { TINGGI_DILEBIHKAN } from './scene/konstanta'
 import type { Ruang } from './scene/Kamera'
+import { Motif } from './Motif'
 
 const Genangan = lazy(() => import('./scene/Genangan'))
 
@@ -522,7 +523,8 @@ function GrafikTahunan() {
 
 export function KenapaBandung() {
   return (
-    <section id="kenapa" className="mx-auto max-w-[1240px] px-5 py-16 sm:px-8 lg:py-24">
+    <section id="kenapa" className="relative isolate mx-auto max-w-[1240px] px-5 py-16 sm:px-8 lg:py-24">
+      <Motif letak="kepala" />
       <div className="max-w-[46rem]">
         <h2 className="text-[28px] font-extrabold leading-tight text-ink sm:text-[34px]">Kenapa Bandung mudah banjir?</h2>
         <p className="mt-3 text-[15px] leading-relaxed text-ink-2">

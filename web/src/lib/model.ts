@@ -43,7 +43,7 @@ export type Masukan = {
 }
 
 const DAUN = 255
-const MUSIM_HUJAN = [11, 12, 1, 2, 3]
+export const MUSIM_HUJAN = [11, 12, 1, 2, 3]
 
 export class Hutan {
   private constructor(

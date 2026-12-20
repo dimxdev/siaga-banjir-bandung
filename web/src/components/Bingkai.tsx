@@ -1,5 +1,6 @@
 import { jamWIB, tanggalPendek } from '../lib/format'
 import { umurJam } from '../lib/data'
+import { Motif } from './Motif'
 
 export const URL_STREAMLIT = 'https://siaga-banjir-bandung.streamlit.app'
 export const URL_REPO = 'https://github.com/dimxdev/siaga-banjir-bandung'
@@ -63,7 +64,8 @@ export function Topbar({ dibuat }: { dibuat?: string }) {
 
 export function Footer() {
   return (
-    <footer className="bg-ink text-white">
+    <footer className="relative isolate overflow-hidden bg-ink text-white">
+      <Motif letak="footer" />
       <div className="mx-auto grid grid-cols-[minmax(0,1fr)] max-w-[1240px] gap-10 px-5 py-14 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,3fr)]">
         <div>
           <div className="text-[20px] font-extrabold tracking-[-0.02em]">

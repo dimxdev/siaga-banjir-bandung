@@ -26,6 +26,9 @@ export type Wilayah = {
   probLaporan: number
   statusLaporan: Status
   riwayat: number
+  /** Geseran skor per kelompok faktor (metode Saabas), urut dari yang paling berpengaruh. */
+  faktor?: [string, number][]
+  faktorLaporan?: [string, number][]
   masukan: MasukanCuaca
   hujan: [string, number | null][]
 }
