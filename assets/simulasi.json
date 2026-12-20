@@ -1,0 +1,144 @@
+{
+ "sumber": "Data latih 2020-2023 dan data uji 2025 (notebook 02); laporan banjir DIBI BNPB dan BPBD Jawa Barat",
+ "jarang": {
+  "precipitation_sum": {
+   "p99": 47.9,
+   "p999": 88.455
+  },
+  "hujan_kemarin": {
+   "p99": 47.9,
+   "p999": 88.455
+  },
+  "hujan_3hari": {
+   "p99": 105.654,
+   "p999": 176.1
+  },
+  "hujan_7hari": {
+   "p99": 203.8,
+   "p999": 306.0
+  },
+  "hujan_14hari": {
+   "p99": 352.008,
+   "p999": 508.565
+  },
+  "hari_hujan_beruntun": {
+   "p99": 99.54,
+   "p999": 147.0
+  },
+  "perubahan_tanah_3hari": {
+   "p99": 0.123,
+   "p999": 0.186
+  },
+  "relative_humidity_2m_mean": {
+   "p99": 94.0,
+   "p999": 97.0
+  },
+  "banjir_7hari_terakhir": {
+   "p99": 2.0,
+   "p999": 4.0
+  }
+ },
+ "suhu": {
+  "batas": 28.0,
+  "peluang_panas": 0.0034,
+  "peluang_sejuk": 0.0215
+ },
+ "contoh": [
+  {
+   "judul": "Sehari sebelum banjir, Kab. Bandung",
+   "kabupaten_kota": "Kabupaten Bandung",
+   "tanggal": "2025-12-03",
+   "besok": "2025-12-04",
+   "status": "Siaga",
+   "skor": 0.771,
+   "banjir_besok": {
+    "laporan": 22,
+    "kecamatan": [
+     "Baleendah",
+     "Dayeuhkolot",
+     "Bojongsoang",
+     "Margahayu",
+     "Banjaran",
+     "Ciwidey",
+     "Ciparay",
+     "Katapang",
+     "Kutawaringin",
+     "Margaasih",
+     "Soreang"
+    ]
+   },
+   "nilai": {
+    "precipitation_sum": 15.0,
+    "precipitation_hours": 13,
+    "hujan_kemarin": 4.0,
+    "hujan_3hari": 21.0,
+    "hujan_7hari": 30.0,
+    "hujan_14hari": 72.0,
+    "hari_hujan_beruntun": 5,
+    "soil_moisture_0_to_7cm_mean": 0.33,
+    "perubahan_tanah_3hari": 0.01,
+    "temperature_2m_mean": 24.0,
+    "relative_humidity_2m_mean": 84,
+    "banjir_7hari_terakhir": 1,
+    "banjir_hari_ini": false,
+    "bulan": 12
+   }
+  },
+  {
+   "judul": "Hari hujan di Kota Bandung",
+   "kabupaten_kota": "Kota Bandung",
+   "tanggal": "2025-11-02",
+   "besok": "2025-11-03",
+   "status": "Waspada",
+   "skor": 0.308,
+   "banjir_besok": {
+    "laporan": 0,
+    "kecamatan": []
+   },
+   "nilai": {
+    "precipitation_sum": 35.5,
+    "precipitation_hours": 14,
+    "hujan_kemarin": 29.0,
+    "hujan_3hari": 89.0,
+    "hujan_7hari": 119.0,
+    "hujan_14hari": 181.0,
+    "hari_hujan_beruntun": 8,
+    "soil_moisture_0_to_7cm_mean": 0.345,
+    "perubahan_tanah_3hari": 0.0,
+    "temperature_2m_mean": 23.0,
+    "relative_humidity_2m_mean": 83,
+    "banjir_7hari_terakhir": 0,
+    "banjir_hari_ini": false,
+    "bulan": 11
+   }
+  },
+  {
+   "judul": "Hari kemarau, Kab. Bandung",
+   "kabupaten_kota": "Kabupaten Bandung",
+   "tanggal": "2025-08-08",
+   "besok": "2025-08-09",
+   "status": "Aman",
+   "skor": 0.024,
+   "banjir_besok": {
+    "laporan": 0,
+    "kecamatan": []
+   },
+   "nilai": {
+    "precipitation_sum": 0.0,
+    "precipitation_hours": 0,
+    "hujan_kemarin": 0.5,
+    "hujan_3hari": 1.0,
+    "hujan_7hari": 21.0,
+    "hujan_14hari": 25.0,
+    "hari_hujan_beruntun": 0,
+    "soil_moisture_0_to_7cm_mean": 0.2,
+    "perubahan_tanah_3hari": -0.055,
+    "temperature_2m_mean": 24.5,
+    "relative_humidity_2m_mean": 78,
+    "banjir_7hari_terakhir": 0,
+    "banjir_hari_ini": false,
+    "bulan": 8
+   }
+  }
+ ]
+}

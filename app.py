@@ -135,6 +135,13 @@ h1, h2, h3, h4 {letter-spacing: -0.02em;}
 .legenda {display:flex; flex-wrap:wrap; gap:6px 16px; font-size:0.78rem; color:#24394A; margin-top:10px;}
 .legenda span {display:flex; align-items:center; gap:6px;}
 .legenda i {display:inline-block; width:10px; height:10px; border-radius:3px;}
+.sim-contoh {font-size:0.9rem; font-weight:700; color:#0B1F33; margin:4px 0 8px;}
+.catatan {background:#FFFFFF; border:1px solid #DDE8EC; border-radius:24px; padding:22px 24px; margin-top:10px;}
+.catatan h4 {font-size:0.92rem; font-weight:700; color:#0B1F33; margin:0 0 10px 0; padding:0;}
+.catatan p {font-size:0.86rem; line-height:1.6; color:#24394A; margin:0 0 10px 0;}
+.catatan p:last-child {margin-bottom:0;}
+.catatan ul {margin:0 0 10px 0; padding-left:18px;}
+.catatan li {font-size:0.86rem; line-height:1.5; color:#24394A; margin:0 0 4px 0;}
 .share-title {font-size:0.9rem; font-weight:700; color:#0B1F33; margin:22px 0 8px;}
 .note {font-size:0.8rem; color:#4A6272; line-height:1.55; margin-top:8px;}
 
@@ -199,6 +206,42 @@ def ambil_cuaca():
 @st.cache_data
 def muat_batas():
     return json.loads((ROOT / "assets" / "jabar_kabkota.geojson").read_text(encoding="utf-8"))
+
+
+@st.cache_data
+def muat_simulasi():
+    """Batas nilai yang jarang di data latih dan contoh kejadian nyata 2025 (scripts/siapkan_simulasi.py)."""
+    return json.loads((ROOT / "assets" / "simulasi.json").read_text(encoding="utf-8"))
+
+
+# Slider Simulasi: fitur -> (label, terendah, tertinggi, langkah, nilai awal, format, satuan, desimal).
+# Batasnya mengikuti nilai terendah dan tertinggi di data latih 2020-2023 (dibulatkan), supaya model tidak diminta
+# menilai kondisi yang belum pernah dilihatnya. Random Forest tidak bisa menebak di luar rentang itu.
+SLIDER_SIM = {
+    "banjir_7hari_terakhir": ("Jumlah hari banjir dalam 7 hari terakhir", 0, 7, 1, 0, None, "", 0),
+    "temperature_2m_mean": ("Suhu rata-rata (°C)", 19.5, 31.5, 0.5, 24.0, "%.1f", "°C", 1),
+    "relative_humidity_2m_mean": ("Kelembapan udara (%)", 41, 99, 1, 85, None, "%", 0),
+    "precipitation_sum": ("Hujan hari ini (mm)", 0.0, 150.0, 0.5, 30.0, "%.1f", "mm", 1),
+    "precipitation_hours": ("Lama hujan hari ini (jam)", 0, 24, 1, 8, None, "jam", 0),
+    "hujan_kemarin": ("Hujan kemarin (mm)", 0.0, 150.0, 0.5, 15.0, "%.1f", "mm", 1),
+    "hujan_3hari": ("Total hujan 3 hari terakhir (mm)", 0.0, 400.0, 1.0, 60.0, "%.0f", "mm", 0),
+    "hujan_7hari": ("Total hujan 7 hari (mm)", 0.0, 450.0, 1.0, 110.0, "%.0f", "mm", 0),
+    "hujan_14hari": ("Total hujan 14 hari (mm)", 0.0, 640.0, 1.0, 180.0, "%.0f", "mm", 0),
+    "hari_hujan_beruntun": ("Hari hujan beruntun", 0, 120, 1, 4, None, "hari", 0),
+    "soil_moisture_0_to_7cm_mean": ("Kelembapan tanah (m³/m³)", 0.10, 0.50, 0.005, 0.40, "%.3f", "m³/m³", 3),
+    "perubahan_tanah_3hari": ("Perubahan kelembapan tanah, 3 hari", -0.13, 0.15, 0.005, 0.02, "%.3f", "m³/m³", 3),
+}
+KOLOM_SIM = [
+    ["banjir_7hari_terakhir", "temperature_2m_mean", "relative_humidity_2m_mean"],
+    ["precipitation_sum", "precipitation_hours", "hujan_kemarin", "hujan_3hari"],
+    ["hujan_7hari", "hujan_14hari", "hari_hujan_beruntun", "soil_moisture_0_to_7cm_mean", "perubahan_tanah_3hari"],
+]
+NAMA_SIM = {"precipitation_sum": "Hujan hari ini", "hujan_kemarin": "Hujan kemarin", "hujan_3hari": "Hujan 3 hari",
+            "hujan_7hari": "Hujan 7 hari", "hujan_14hari": "Hujan 14 hari", "hari_hujan_beruntun": "Hujan beruntun",
+            "perubahan_tanah_3hari": "Kenaikan kelembapan tanah", "relative_humidity_2m_mean": "Kelembapan udara",
+            "banjir_7hari_terakhir": "Hari banjir sepekan terakhir"}
+AWAL_SIM = {f: v[4] for f, v in SLIDER_SIM.items()} | {
+    "kabupaten_kota": "Kabupaten Bandung", "bulan": 12, "banjir_hari_ini": False}
 
 
 # ----------------------------------------------------------------------------- komponen tampilan
@@ -459,48 +502,131 @@ with tab_prakiraan:
             html(baris)
 
 # ============================================================== SIMULASI
+def isi_simulasi(nilai, contoh=None):
+    for k, v in nilai.items():
+        st.session_state[f"sim_{k}"] = v
+    st.session_state.sim_contoh = contoh
+    st.session_state.sim_tampil = contoh is not None
+
+
+def pakai_contoh(i):
+    c = muat_simulasi()["contoh"][i]
+    isi_simulasi(c["nilai"] | {"kabupaten_kota": c["kabupaten_kota"]}, i)
+
+
+def nilai_simulasi():
+    return {k: st.session_state[f"sim_{k}"] for k in AWAL_SIM}
+
+
+def sama_dengan_contoh(i):
+    c = muat_simulasi()["contoh"][i]
+    v = nilai_simulasi()
+    return v["kabupaten_kota"] == c["kabupaten_kota"] and all(v[k] == x for k, x in c["nilai"].items())
+
+
+def catatan_simulasi(v, contoh):
+    """Penjelasan di samping hasil: asal contoh nyata, dan kenapa nilai ekstrem tidak selalu menaikkan skor."""
+    sim = muat_simulasi()
+    bagian = []
+    if contoh is not None:
+        c = sim["contoh"][contoh]
+        tgl = datetime.strptime(c["tanggal"], "%Y-%m-%d").date()
+        besok = datetime.strptime(c["besok"], "%Y-%m-%d").date()
+        kec = c["banjir_besok"]["kecamatan"]
+        if kec:
+            contoh_kec = ", ".join(kec[:2]) + f", dan {kec[2]}" if len(kec) > 2 else " dan ".join(kec)
+            hasil = (f"Besoknya, {tanggal_id(besok)}, data laporan bencana BNPB dan BPBD mencatat banjir di {len(kec)} "
+                     f"kecamatan, di antaranya {contoh_kec}.")
+        else:
+            hasil = f"Besoknya, {tanggal_id(besok)}, tidak ada laporan banjir di {c['kabupaten_kota']}."
+        bagian.append(f"<p><b>Kejadian nyata.</b> Ini kondisi {c['kabupaten_kota']} pada {tanggal_id(tgl)}, diambil "
+                      f"dari data 2025 yang tidak dipakai saat melatih model. {hasil}</p>")
+    jarang = {"99,9%": [], "99%": []}
+    for f, batas in sim["jarang"].items():
+        x = v[f]
+        if x <= batas["p99"]:
+            continue
+        satuan, digit = SLIDER_SIM[f][6], SLIDER_SIM[f][7]
+        angka = desimal(x, digit).removesuffix(",0") if digit == 1 else desimal(x, digit)
+        jarang["99,9%" if x > batas["p999"] else "99%"].append(
+            f"{NAMA_SIM[f].lower()} {angka}{'' if satuan in ('%', '') else ' '}{satuan}")
+    if any(jarang.values()):
+        isi = "".join(f"<li><b>Lebih tinggi dari {k} data harian 2020–2023:</b> {', '.join(d)}.</li>"
+                      for k, d in jarang.items() if d)
+        bagian.append(f"<p>Beberapa nilai jarang ada di data latih.</p><ul>{isi}</ul>")
+    suhu = sim["suhu"]
+    panas = v["temperature_2m_mean"] >= suhu["batas"]
+    if panas:
+        bagian.append(f"<p>Di data latih, hari dengan suhu rata-rata {desimal(suhu['batas'], 0)} °C ke atas sebagian besar "
+                      "ada di pantai utara seperti Indramayu dan Cirebon, paling sering Agustus sampai Oktober, dan "
+                      f"umumnya nyaris tanpa hujan. Besoknya banjir hanya pada {desimal(suhu['peluang_panas'] * 100)}% "
+                      f"hari, dibanding {desimal(suhu['peluang_sejuk'] * 100)}% pada hari yang lebih sejuk.</p>")
+    if any(jarang.values()) or panas:
+        bagian.append("<p>Model belajar dari laporan banjir 2020–2023. Kondisi seperti ini jarang terjadi dan jarang diikuti "
+                      "laporan banjir keesokan harinya, jadi skor tidak selalu naik ketika slider digeser ke kanan. "
+                      "Random Forest juga tidak menebak di luar pola yang pernah dilihatnya.</p>")
+    if bagian:
+        html(f'<div class="catatan"><h4>Cara membaca hasil ini</h4>{"".join(bagian)}</div>')
+
+
+def slider_simulasi(f):
+    label, lo, hi, langkah, _, fmt, _, _ = SLIDER_SIM[f]
+    st.slider(label, lo, hi, step=langkah, format=fmt, key=f"sim_{f}")
+
+
 with tab_sim:
+    for k, v in AWAL_SIM.items():
+        st.session_state.setdefault(f"sim_{k}", v)
+    st.session_state.setdefault("sim_contoh", None)
+    st.session_state.setdefault("sim_tampil", False)
+
     html('<div class="section-title" style="margin-top:18px">Coba sendiri: hujan seperti apa yang membuat status naik?</div>'
-         '<div class="section-lead">Atur kondisi cuaca hari ini, lalu lihat status yang diberikan model yang sama untuk esok hari.</div>')
+         '<div class="section-lead">Atur kondisi cuaca hari ini, lalu lihat status yang diberikan model yang sama untuk '
+         'esok hari. Rentang tiap slider mengikuti nilai terendah dan tertinggi di data latih 2020–2023.</div>')
+    html('<div class="sim-contoh">Mulai dari kejadian nyata 2025</div>')
+    tombol = st.columns([1.25, 1, 1, 0.6], gap="small")
+    for i, (kol, c) in enumerate(zip(tombol, muat_simulasi()["contoh"])):
+        kol.button(c["judul"], key=f"sim_tombol_{i}", on_click=pakai_contoh, args=(i,), width="stretch")
+    tombol[3].button("Atur ulang", on_click=isi_simulasi, args=(AWAL_SIM,), width="stretch")
+
     with st.form("simulasi", border=True):
         a, b, c = st.columns(3, gap="large")
         with a:
-            s_kab = st.selectbox("Kabupaten/kota", list(KABKOTA), index=3)
-            s_bulan = st.selectbox("Bulan", list(range(1, 13)), index=11, format_func=lambda x: BULAN[x - 1])
-            s_banjir = st.checkbox("Hari ini sudah ada laporan banjir")
-            s_banjir7 = st.slider("Jumlah hari banjir dalam 7 hari terakhir", 0, 7, 0)
-            s_suhu = st.slider("Suhu rata-rata (°C)", 15.0, 32.0, 24.0, 0.5)
-            s_rh = st.slider("Kelembapan udara (%)", 40, 100, 85)
+            st.selectbox("Kabupaten/kota", list(KABKOTA), key="sim_kabupaten_kota")
+            st.selectbox("Bulan", list(range(1, 13)), format_func=lambda x: BULAN[x - 1], key="sim_bulan")
+            st.checkbox("Hari ini sudah ada laporan banjir", key="sim_banjir_hari_ini")
+            for f in KOLOM_SIM[0]:
+                slider_simulasi(f)
         with b:
-            s_hujan = st.slider("Hujan hari ini (mm)", 0.0, 150.0, 30.0, 0.5)
-            s_jam = st.slider("Lama hujan hari ini (jam)", 0, 24, 8)
-            s_kemarin = st.slider("Hujan kemarin (mm)", 0.0, 150.0, 15.0, 0.5)
-            s_3 = st.slider("Total hujan 3 hari terakhir (mm)", 0.0, 400.0, 60.0, 1.0)
+            for f in KOLOM_SIM[1]:
+                slider_simulasi(f)
         with c:
-            s_7 = st.slider("Total hujan 7 hari (mm)", 0.0, 600.0, 110.0, 1.0)
-            s_14 = st.slider("Total hujan 14 hari (mm)", 0.0, 900.0, 180.0, 1.0)
-            s_beruntun = st.slider("Hari hujan beruntun", 0, 30, 4)
-            s_tanah = st.slider("Kelembapan tanah (m³/m³)", 0.10, 0.50, 0.40, 0.005)
-            s_dtanah = st.slider("Perubahan kelembapan tanah, 3 hari", -0.15, 0.15, 0.02, 0.005)
+            for f in KOLOM_SIM[2]:
+                slider_simulasi(f)
         kirim = st.form_submit_button("Hitung risiko", type="primary")
     if kirim:
-        if s_3 < s_hujan or s_7 < s_3 or s_14 < s_7:
-            st.warning("Total hujan periode panjang lebih kecil dari periode pendek. Hasil tetap dihitung, "
-                       "tapi skenario ini tidak mungkin terjadi.")
-        baris = pd.DataFrame([{
-            "kabupaten_kota": s_kab, "precipitation_sum": s_hujan, "precipitation_hours": s_jam,
-            "temperature_2m_mean": s_suhu, "relative_humidity_2m_mean": s_rh,
-            "soil_moisture_0_to_7cm_mean": s_tanah, "hujan_3hari": s_3, "hujan_7hari": s_7,
-            "hujan_14hari": s_14, "hari_hujan_beruntun": s_beruntun, "hujan_kemarin": s_kemarin,
-            "perubahan_tanah_3hari": s_dtanah, "log_hujan": np.log1p(s_hujan),
-            "musim_hujan": int(s_bulan in [11, 12, 1, 2, 3]), "bulan_sin": np.sin(2 * np.pi * s_bulan / 12),
-            "bulan_cos": np.cos(2 * np.pi * s_bulan / 12), "banjir_hari_ini": int(s_banjir),
-            "banjir_7hari_terakhir": max(s_banjir7, int(s_banjir)),
+        st.session_state.sim_tampil = True
+        if st.session_state.sim_contoh is not None and not sama_dengan_contoh(st.session_state.sim_contoh):
+            st.session_state.sim_contoh = None
+    if st.session_state.sim_tampil:
+        v = nilai_simulasi()
+        if (v["hujan_3hari"] + 1 < v["precipitation_sum"] + v["hujan_kemarin"] or v["hujan_7hari"] < v["hujan_3hari"]
+                or v["hujan_14hari"] < v["hujan_7hari"]):
+            st.warning("Total hujan periode panjang lebih kecil dari periode yang lebih pendek. Hasil tetap dihitung, "
+                       "tapi kondisi seperti ini tidak mungkin terjadi.")
+        bulan = v["bulan"]
+        baris = pd.DataFrame([{f: v[f] for f in SLIDER_SIM} | {
+            "kabupaten_kota": v["kabupaten_kota"], "log_hujan": np.log1p(v["precipitation_sum"]),
+            "musim_hujan": int(bulan in [11, 12, 1, 2, 3]), "bulan_sin": np.sin(2 * np.pi * bulan / 12),
+            "bulan_cos": np.cos(2 * np.pi * bulan / 12), "banjir_hari_ini": int(v["banjir_hari_ini"]),
+            "banjir_7hari_terakhir": max(v["banjir_7hari_terakhir"], int(v["banjir_hari_ini"])),
         }])
         p, s = prediksi(baris, pre, mdl)
-        kol, _ = st.columns([1.2, 1])
+        kol, samping = st.columns([1.2, 1], gap="large")
         with kol:
-            panel_status(s[0], p[0], f"Hasil simulasi untuk {s_kab}", THR_W, THR_S)
+            panel_status(s[0], p[0], f"Hasil simulasi untuk {v['kabupaten_kota']}", THR_W, THR_S)
+        with samping:
+            catatan_simulasi(v, st.session_state.sim_contoh)
 
 # ============================================================== METODOLOGI
 with tab_metode:
